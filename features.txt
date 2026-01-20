@@ -1,0 +1,7 @@
+teknofest hava savunma sistemleri yarışması için bir yazılım geliştiriyoruz.
+qt designer-pyside kullanarak arayüz tasarımı
+yolov8 + bytetrack ile nesne tespiti ve takibi
+teensy 4.1 ile motor kontrolü (nema 23 step motorlar 2 eksende, tb6600 sürücü)
+tf02 pro sensör ile mesafe ölçümü
+
+geri kalan şeyler python ve teensy kodları ile yapılacak
