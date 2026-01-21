@@ -1,0 +1,32 @@
+teknofest hava savunma sistemleri yarışması için bir yazılım geliştiriyoruz(detayları pdf dosyasında görebilirsin)
+-> arayüz tasarımı
+    -> mod1: manuel mod
+        -> sadece manuel kısımlar kullanılıcak
+            -> klavye ile vurma (yön tuşlar ve x)
+            -> ekrandaki butonlara basarak vurma (4 yön ve vurma butonu)
+            -> joyistek veya ps5 kolu ile vurma
+    -> mod2: gördüğü her şeyi vuran otonom mod
+        -> vurulcak hedeflerin belirli bir vurulma mesafesi vardır
+    -> mod3: sadece bir hedef vuran otonom mod
+        -> birden fazla düşman hedef , 2 tane de dost hedef vardır
+        -> hedef yolo tarafından seçilip otonom olarak vurulur
+            -> dost hedefler kesinlikle vurulmaz
+                -> dost hedefler: basit bir "uçak"
+            -> düşman hedeflerin belirli bir vurulma mesafesi vardır
+                -> fakat yalnızca istenilen bir hedef vurulur
+                -> düşman hedefler: F16, helikopter, füze, İHA, mini İHA
+                    -> F16: 10-15 metre aralığında vurulabilir
+                    -> helikopter: 5-15 metre aralığında vurulabilir
+                    -> füze: 5-15 metre aralığında vurulabilir
+                    -> İHA: 0-15 meter aralığında vurulabilir
+                    -> mini İHA: 0-15 metre aralığında vurulabilir
+
+
+
+
+tech_stack:
+-> qt designer-pyside kullanarak arayüz tasarımı
+-> yolov8 + bytetrack ile nesne tespiti ve takibi
+-> teensy 4.1 ile motor kontrolü (nema 23 step motorlar 2 eksende, tb6600 sürücü)
+-> tf02 pro sensör ile mesafe ölçümü
+-> geri kalan şeyler python ve teensy kodları ile yapılacak

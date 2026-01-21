@@ -3,14 +3,22 @@ from dataclasses import dataclass
 from typing import Tuple, Optional
 
 class SystemMode(Enum):
-    IDLE = "IDLE"           # No motor movement, video only
-    MANUAL = "MANUAL"       # User controls motors via GUI/Joystick
-    TRACKING = "TRACKING"   # Auto-tracking locked target
-    SCANNING = "SCANNING"   # Auto-scanning area (optional)
+    IDLE = "IDLE"           # System starting / waiting
+    ASAMA_1 = "AŞAMA 1"      # User controls motors via GUI/Joystick
+    ASAMA_2 = "AŞAMA 2"    # Auto-tracking locked target
+    ASAMA_3 = "AŞAMA 3"    # Auto-scanning area (optional)
 
 class TargetType(Enum):
-    DRONE = "DRONE"
-    PLANE = "PLANE"
+    # Dost (Friend)
+    ALLY_PLANE = "ALLY_PLANE"
+    
+    # Düşman (Enemy)
+    F16 = "F16"
+    HELICOPTER = "HELICOPTER"
+    ROCKET = "ROCKET"     # Füze
+    UAV = "UAV"           # İHA
+    MINI_UAV = "MINI_UAV" # Mini İHA
+    
     UNKNOWN = "UNKNOWN"
 
 @dataclass

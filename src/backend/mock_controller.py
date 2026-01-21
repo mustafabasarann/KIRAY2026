@@ -16,7 +16,7 @@ class MockController(IController):
         print(f"System Mode set to: {self._mode}")
 
     def set_manual_velocity(self, az_speed: float, el_speed: float) -> None:
-        if self._mode == SystemMode.MANUAL:
+        if self._mode == SystemMode.ASAMA_1:
             # Simulate movement (simple integration for mock)
             self._azimuth += az_speed * 0.1 # assuming called every 100ms
             self._elevation += el_speed * 0.1
@@ -24,7 +24,7 @@ class MockController(IController):
 
     def select_target(self, target_id: int) -> None:
         self._locked_target_id = target_id
-        self._mode = SystemMode.TRACKING
+        self._mode = SystemMode.ASAMA_2
         print(f"Target {target_id} selected. Mode switched to TRACKING.")
 
     def get_state(self) -> SystemState:
