@@ -7,6 +7,7 @@ teknofest hava savunma sistemleri yarışması için bir yazılım geliştiriyor
             -> joyistek veya ps5 kolu ile vurma
     -> mod2: gördüğü her şeyi vuran otonom mod
         -> vurulcak hedeflerin belirli bir vurulma mesafesi vardır
+        -> örneğin 5 metre girildiği zaman tespit edilen hedefin 5 metreden büyük olduğu durumlarda hedefi vurulabilir.
     -> mod3: sadece bir hedef vuran otonom mod
         -> birden fazla düşman hedef , 2 tane de dost hedef vardır
         -> hedef yolo tarafından seçilip otonom olarak vurulur
