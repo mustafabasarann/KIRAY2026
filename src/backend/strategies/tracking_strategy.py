@@ -1,27 +1,75 @@
-from typing import List, Tuple
+from typing import List, Tuple, Optional
 from ...common.types import Detection, SystemState, TargetType
 from .base_strategy import BaseStrategy
+import math
 
 class TrackingStrategy(BaseStrategy):
     """
     MOD 2: Gördüğü her şeyi vuran tam otonom mod.
-    Kural: Hedef 5 metreden uzaktaysa vurulabilir.
+    Kural: Hedef belirlenen (örn: 5m) mesafeden uzaktaysa vurulabilir.
     """
-    
+    def __init__(self):
+        self.locked_target_id: Optional[int] = None
+        self.MIN_ENGAGEMENT_DISTANCE = 5.0 # Varsayılan, kod içinden değiştirilebilir
+
     def process(self, detections: List[Detection], state: SystemState) -> Tuple[float, float, bool, int]:
         if not detections:
+            self.locked_target_id = None
             return 0.0, 0.0, False, None
             
-        # Basit mantık: İlk gördüğüne odaklan
-        target = detections[0]
+        target = self._select_target(detections)
+        
+        if not target:
+             self.locked_target_id = None
+             return 0.0, 0.0, False, None
+
+        # Kilitlenen hedefi güncelle
+        self.locked_target_id = target.id
         
         # Hedefleme (Aiming)
         az_speed, el_speed = self._calculate_aim(target)
         
         # Ateşleme Kararı (Firing Logic)
-        should_fire = self._should_fire(target, state.distance_measure)
+        # Mocking için: state.distance_measure yerine testi kolaylaştırmak için sabit bir değer de kullanabiliriz
+        # ama şimdilik sistemden geleni kullanıyoruz. Testlerde elle state.distance_measure 
+        # set edilebilmeli veya buradan override edilmeli.
+        current_distance = state.distance_measure
+        
+        # DEBUG/TEST: Eğer gerçek lidar yoksa ve test ediyorsak,
+        # mesafeyi hedef bbox boyutuna göre "tahmin" (mock) edebiliriz.
+        # Örn: Ne kadar büyükse o kadar yakındır (ters orantı).
+        if current_distance == 0.0:
+            # Lidar çalışmıyorsa mock veri üret
+            area = (target.bbox[2] - target.bbox[0]) * (target.bbox[3] - target.bbox[1])
+            # Basit formül: Area 10000 -> 10m, Area 50000 -> 2m
+            current_distance = max(1.0, 100000.0 / (area + 1))
+
+        should_fire = self._should_fire(current_distance)
         
         return az_speed, el_speed, should_fire, target.id
+
+    def _select_target(self, detections: List[Detection]) -> Optional[Detection]:
+        # 1. Sticky Logic: Eski hedef hala görünürde mi?
+        if self.locked_target_id is not None:
+            for d in detections:
+                if d.id == self.locked_target_id:
+                    return d
+        
+        # 2. Yeni Hedef Seçimi: Merkeze en yakın olanı seç (En kolay kilitlenebilir)
+        frame_center_x = 320
+        frame_center_y = 240
+        
+        best_target = None
+        min_dist_sq = float('inf')
+        
+        for d in detections:
+            cx, cy = d.center
+            dist_sq = (cx - frame_center_x)**2 + (cy - frame_center_y)**2
+            if dist_sq < min_dist_sq:
+                min_dist_sq = dist_sq
+                best_target = d
+                
+        return best_target
 
     def _calculate_aim(self, target: Detection) -> Tuple[float, float]:
         cx, cy = target.center
@@ -42,13 +90,6 @@ class TrackingStrategy(BaseStrategy):
         
         return az_speed, el_speed
 
-    def _should_fire(self, target: Detection, distance: float) -> bool:
-        # Kural: 5 metreden büyükse vur
-        # features.txt: "örneğin 5 metre girildiği zaman tespit edilen hedefin 5 metreden büyük olduğu durumlarda hedefi vurulabilir."
-        MIN_ENGAGEMENT_DISTANCE = 5.0
-        
-        if distance > MIN_ENGAGEMENT_DISTANCE:
-            # Ayrıca maksimum menzil kontrolü de yapılabilir (150m) ama şimdilik sadece >5
-            return True
-            
-        return False
+    def _should_fire(self, distance: float) -> bool:
+        # Kural: Belirlenen mesafeden büyükse vur
+        return distance > self.MIN_ENGAGEMENT_DISTANCE

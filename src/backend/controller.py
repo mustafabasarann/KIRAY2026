@@ -10,7 +10,8 @@ from .strategies.tracking_strategy import TrackingStrategy
 from .strategies.scanning_strategy import ScanningStrategy
 
 class Controller(IController):
-    def __init__(self):
+    def __init__(self, vision_provider=None):
+        self.vision_provider = vision_provider
         self._mode = SystemMode.IDLE
         # Taretin anlık açıları (Telementry'den gelecek)
         self._azimuth = 0.0
@@ -108,8 +109,18 @@ class Controller(IController):
                 print(f"Serial Write Error: {e}")
 
     def set_mode(self, mode: SystemMode) -> None:
+        old_mode = self._mode
         self._mode = mode
         print(f"[Controller] Mode changed to {mode.value}")
+        
+        # Vision Provider'a mod değişikliğini bildir (Görselleştirme için)
+        if self.vision_provider and hasattr(self.vision_provider, 'set_system_mode'):
+            self.vision_provider.set_system_mode(mode)
+            
+        if old_mode != mode:
+            # Mod değişiminde reset gerekebilir
+            self._locked_target_id = None
+            self._last_detections = []
         # Mod değişince hızları sıfırla
         self._cmd_az_speed = 0.0
         self._cmd_el_speed = 0.0
@@ -119,14 +130,23 @@ class Controller(IController):
             self._locked_target_id = None
 
     def set_manual_velocity(self, az_speed: float, el_speed: float) -> None:
-        if self._mode == SystemMode.ASAMA_1:
-            self._cmd_az_speed = az_speed
-            self._cmd_el_speed = el_speed
-            
-            # Hız katsayıları (Örn: 1000 adım/sn)
-            speed_factor = 500.0 
-            cmd = f"SPD:{az_speed * speed_factor},{el_speed * speed_factor};"
-            self._send_command(cmd)
+        self._cmd_az_speed = az_speed
+        self._cmd_el_speed = el_speed
+        
+        # Mock Simülasyonu için Vision'a hareketi bildir
+        if self._mode == SystemMode.ASAMA_1 and self.vision_provider and hasattr(self.vision_provider, 'apply_manual_movement'):
+             # Hız komutu varsa uygula (Sürekli güncelleme için burası sadece set eder, 
+             # ama simülasyonun akıcı olması için update döngüsünde çağırmak daha doğru olabilir.
+             # Ancak basitlik için burada her tuş basışında (veya tekrarında) çağrılması da iş görebilir mi?
+             # GUI tarafı tuşa basılı tutunca sürekli sinyal göndermiyor olabilir, bir bakalım.
+             # GUI: _update_movement_from_keys sadece olay değişince çağrılır.
+             # O yüzden burası sadece hız bilgisini set eder.
+             # Gerçek simülasyonu 'update' döngüsünde yapmalıyız. 
+             pass # Update metodunda yapacağız.
+        
+        # Serial'a iletme mantığı (Mock veya Gerçek)
+        cmd = f"SPD:{az_speed:.2f},{el_speed:.2f};"
+        self._send_command(cmd)
 
     def select_target(self, target_id: int) -> None:
         self._locked_target_id = target_id
@@ -148,7 +168,11 @@ class Controller(IController):
 
         # --- 1. MANUEL MOD ---
         if self._mode == SystemMode.ASAMA_1:
-            # Hız komutları set_manual_velocity ile zaten gönderildi
+            # Mock Hareketi Sürekli Uygula
+            if self.vision_provider and hasattr(self.vision_provider, 'apply_manual_movement'):
+                # Hız 0 değilse hareket ettir
+                if self._cmd_az_speed != 0.0 or self._cmd_el_speed != 0.0:
+                    self.vision_provider.apply_manual_movement(self._cmd_az_speed, self._cmd_el_speed)
             pass
 
         # --- 2. TAM OTONOM (TRACKING / ASAMA 2) ---
@@ -178,6 +202,15 @@ class Controller(IController):
         # 2. Ateş Et
         if should_fire:
             self.fire()
+
+    def set_tracking_min_distance(self, distance: float) -> None:
+        if hasattr(self, 'strategy_tracking'):
+            self.strategy_tracking.MIN_ENGAGEMENT_DISTANCE = distance
+            print(f"[Controller] Tracking Min Distance Set to: {distance}m")
+            
+        # Mock Test için Vision Provider'a da bildir (Görselleştirme için)
+        if self.vision_provider and hasattr(self.vision_provider, 'set_mock_threshold'):
+            self.vision_provider.set_mock_threshold(distance)
 
     def fire(self):
         if self._is_armed:
