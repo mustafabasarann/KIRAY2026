@@ -1,78 +1,192 @@
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QHBoxLayout, QListWidget, QListWidgetItem
-from PySide6.QtCore import Qt
+
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QGridLayout, QCheckBox, QDoubleSpinBox, QGroupBox, QPushButton, QHBoxLayout, QRadioButton, QButtonGroup
+from PySide6.QtCore import Qt, Signal
+from ...common.types import TargetType
 
 class ScanningModeWidget(QWidget):
-    """MOD 3: Seçmeli Otonom Mod Arayüzü"""
-    
+    # Log mesajlarını ana pencereye göndermek için sinyal
+    log_signal = Signal(str)
+
     def __init__(self, controller):
         super().__init__()
         self.controller = controller
-        layout = QVBoxLayout(self)
+        
+        main_layout = QVBoxLayout(self)
         
         # Header
-        header = QLabel("MOD 3: SEÇMELİ OTONOM")
-        header.setStyleSheet("font-size: 18px; font-weight: bold; color: #2196F3; margin-bottom: 10px;")
+        header = QLabel("AŞAMA 3: SEÇİCİ OTONOM KONFİGÜRASYONU")
+        header.setStyleSheet("font-size: 18px; font-weight: bold; color: #00FF00; margin-bottom: 10px;")
         header.setAlignment(Qt.AlignCenter)
-        layout.addWidget(header)
+        main_layout.addWidget(header)
         
-        # Status Label
-        self.status_label = QLabel("Düşman Taranıyor...")
-        self.status_label.setStyleSheet("font-size: 14px; color: white;")
-        layout.addWidget(self.status_label, alignment=Qt.AlignCenter)
+        # --- OPERATION PANEL (New) ---
+        self.op_group = QGroupBox("Operasyon Kontrolü")
+        self.op_group.setStyleSheet("QGroupBox { border: 1px solid #00AAFF; margin-top: 10px; color: #00AAFF; font-weight: bold; }")
+        op_layout = QVBoxLayout(self.op_group)
         
-        layout.addSpacing(15)
+        # 1. Tracking Toggle
+        self.btn_tracking = QPushButton("TAKİBİ BAŞLAT (START TRACKING)")
+        self.btn_tracking.setCheckable(True)
+        self.btn_tracking.setStyleSheet("background-color: #333; color: white; padding: 10px; font-weight: bold;")
+        self.btn_tracking.toggled.connect(self._on_tracking_toggled)
+        op_layout.addWidget(self.btn_tracking)
         
-        # --- Priority List Section ---
-        priority_container = QWidget()
-        priority_container.setStyleSheet("background-color: #333; border-radius: 5px; padding: 10px;")
-        priority_layout = QVBoxLayout(priority_container)
+        # 2. Fire Mode
+        fire_mode_layout = QHBoxLayout()
+        self.radio_auto = QRadioButton("OTONOM ATIŞ (AUTO)")
+        self.radio_manual = QRadioButton("MANUEL ATIŞ")
+        self.radio_auto.setChecked(True) # Default
         
-        lbl_priority = QLabel("🎯 HEDEF ÖNCELİK SIRASI")
-        lbl_priority.setStyleSheet("font-weight: bold; color: orange;")
-        priority_layout.addWidget(lbl_priority)
+        self.btn_group_fire = QButtonGroup(self)
+        self.btn_group_fire.addButton(self.radio_auto)
+        self.btn_group_fire.addButton(self.radio_manual)
         
-        self.priority_list = QListWidget()
-        self.priority_list.setStyleSheet("""
-            QListWidget { background-color: #1E1E1E; color: white; border: none; }
-            QListWidget::item { padding: 8px; border-bottom: 1px solid #444; }
-            QListWidget::item:selected { background-color: #4CAF50; }
-        """)
-        self._populate_priority_list()
-        priority_layout.addWidget(self.priority_list)
+        self.radio_auto.toggled.connect(self._on_fire_mode_changed)
         
-        layout.addWidget(priority_container)
+        fire_mode_layout.addWidget(self.radio_auto)
+        fire_mode_layout.addWidget(self.radio_manual)
+        op_layout.addLayout(fire_mode_layout)
         
-        layout.addSpacing(15)
+        # 3. Manual Fire Button
+        self.btn_manual_fire = QPushButton("ATEŞ ET (MANUEL)")
+        self.btn_manual_fire.setStyleSheet("background-color: #AA0000; color: white; font-weight: bold; padding: 10px;")
+        self.btn_manual_fire.setEnabled(False) # Default disabled (Auto mode)
+        self.btn_manual_fire.clicked.connect(self._on_manual_fire_clicked)
+        op_layout.addWidget(self.btn_manual_fire)
         
-        # --- Info Section ---
-        info_container = QWidget()
-        info_layout = QVBoxLayout(info_container)
-        
-        lbl_info_title = QLabel("ℹ️ MOD BİLGİSİ")
-        lbl_info_title.setStyleSheet("font-weight: bold; color: gray;")
-        info_layout.addWidget(lbl_info_title)
-        
-        info_text = QLabel(
-            "• DOST hedefler (ALLY_PLANE) vurulmaz.\n"
-            "• En yüksek öncelikli DÜŞMAN seçilir.\n"
-            "• Menzil kurallarına göre ateş edilir."
-        )
-        info_text.setStyleSheet("color: #AAA; font-size: 12px;")
-        info_layout.addWidget(info_text)
-        
-        layout.addWidget(info_container)
-        
-        layout.addStretch()
+        main_layout.addWidget(self.op_group)
 
-    def _populate_priority_list(self):
-        priorities = [
-            ("🚀 FÜZE (ROCKET)", "En Yüksek - Puan: 10"),
-            ("✈️ F16", "Yüksek - Puan: 8"),
-            ("🚁 HELİKOPTER", "Orta - Puan: 6"),
-            ("🛸 İHA (UAV)", "Düşük - Puan: 4"),
-            ("🪁 Mini İHA", "En Düşük - Puan: 2"),
+        # Configuration Grid
+        self.config_group = QGroupBox("Hedef Kuralları")
+        self.config_group.setStyleSheet("QGroupBox { border: 1px solid gray; margin-top: 10px; }")
+        grid_layout = QGridLayout(self.config_group)
+        
+        # Column Headers
+        grid_layout.addWidget(QLabel("Hedef Tipi"), 0, 0)
+        grid_layout.addWidget(QLabel("Aktif"), 0, 1)
+        grid_layout.addWidget(QLabel("Min (m)"), 0, 2)
+        grid_layout.addWidget(QLabel("Max (m)"), 0, 3)
+        
+        # Rows for each Enemy Type
+        self.controls = {}
+        row = 1
+        
+        # List of enemies to configure
+        enemies = [
+            TargetType.F16,
+            TargetType.HELICOPTER,
+            TargetType.ROCKET,
+            TargetType.UAV,
+            TargetType.MINI_UAV
         ]
-        for name, desc in priorities:
-            item = QListWidgetItem(f"{name}\n   {desc}")
-            self.priority_list.addItem(item)
+        
+        # Default defaults
+        defaults = {
+            TargetType.F16: (10.0, 15.0),
+            TargetType.HELICOPTER: (5.0, 15.0),
+            TargetType.ROCKET: (5.0, 15.0),
+            TargetType.UAV: (0.0, 15.0),
+            TargetType.MINI_UAV: (0.0, 15.0)
+        }
+
+        for t_type in enemies:
+            # Label
+            lbl = QLabel(t_type.value)
+            lbl.setStyleSheet("font-weight: bold;")
+            grid_layout.addWidget(lbl, row, 0)
+            
+            # Checkbox (Enabled)
+            chk = QCheckBox()
+            chk.setChecked(True)
+            # chk.stateChanged.connect(...) # Canlı güncelleme kaldırıldı
+            grid_layout.addWidget(chk, row, 1)
+            
+            # Min Spin
+            spin_min = QDoubleSpinBox()
+            spin_min.setRange(0.0, 200.0)
+            spin_min.setValue(defaults[t_type][0])
+            spin_min.setSingleStep(0.5)
+            # spin_min.valueChanged.connect(...) # Canlı güncelleme kaldırıldı
+            grid_layout.addWidget(spin_min, row, 2)
+            
+            # Max Spin
+            spin_max = QDoubleSpinBox()
+            spin_max.setRange(0.0, 200.0)
+            spin_max.setValue(defaults[t_type][1])
+            spin_max.setSingleStep(0.5)
+            # spin_max.valueChanged.connect(...) # Canlı güncelleme kaldırıldı
+            grid_layout.addWidget(spin_max, row, 3)
+            
+            self.controls[t_type] = {
+                "chk": chk,
+                "min": spin_min,
+                "max": spin_max
+            }
+            row += 1
+            
+        main_layout.addWidget(self.config_group)
+        
+        # --- SAVE BUTTON ---
+        btn_save = QPushButton("AYARLARI KAYDET VE UYGULA")
+        btn_save.setStyleSheet("background-color: #00AA00; color: white; font-weight: bold; padding: 10px; margin-top: 10px;")
+        btn_save.clicked.connect(self._on_save_clicked)
+        main_layout.addWidget(btn_save)
+        
+        main_layout.addStretch()
+
+    def _on_tracking_toggled(self, checked):
+        if checked:
+            self.btn_tracking.setText("TAKİBİ DURDUR (STOP TRACKING)")
+            self.btn_tracking.setStyleSheet("background-color: #AA0000; color: white; padding: 10px; font-weight: bold;")
+            self.log_signal.emit("TAKİP BAŞLATILDI. Motorlar aktif.")
+        else:
+            self.btn_tracking.setText("TAKİBİ BAŞLAT (START TRACKING)")
+            self.btn_tracking.setStyleSheet("background-color: #333; color: white; padding: 10px; font-weight: bold;")
+            self.log_signal.emit("Takip DURDURULDU. Pasif izleme modu.")
+            
+        self.controller.set_stage3_tracking(checked)
+
+    def _on_fire_mode_changed(self):
+        is_auto = self.radio_auto.isChecked()
+        self.controller.set_stage3_auto_fire(is_auto)
+        
+        if is_auto:
+            self.btn_manual_fire.setEnabled(False)
+            self.btn_manual_fire.setStyleSheet("background-color: #550000; color: gray; font-weight: bold; padding: 10px;")
+            self.log_signal.emit("Mod: OTONOM ATIŞ (Sistem karar verir)")
+        else:
+            self.btn_manual_fire.setEnabled(True)
+            self.btn_manual_fire.setStyleSheet("background-color: #FF0000; color: white; font-weight: bold; padding: 10px;")
+            self.log_signal.emit("Mod: MANUEL ATIŞ (Sadece butona basınca)")
+
+    def _on_manual_fire_clicked(self):
+        self.log_signal.emit("MANUEL ATEŞ EMRİ GÖNDERİLDİ!")
+        self.controller.fire()
+
+    def _on_save_clicked(self):
+        self.log_signal.emit("Ayarlar kaydediliyor...")
+        count = 0
+        
+        for t_type, widgets in self.controls.items():
+            # 1. Update Enabled Status
+            is_enabled = widgets["chk"].isChecked()
+            self.controller.set_stage3_target_enabled(t_type, is_enabled)
+            
+            # 2. Update Range Rules
+            min_val = widgets["min"].value()
+            max_val = widgets["max"].value()
+            
+            # Validation (Simple swap if wrong)
+            if min_val > max_val:
+                min_val, max_val = max_val, min_val
+                widgets["min"].setValue(min_val)
+                widgets["max"].setValue(max_val)
+                
+            self.controller.update_stage3_rule(t_type, min_val, max_val)
+            
+            status_str = "AKTİF" if is_enabled else "PASİF"
+            self.log_signal.emit(f" > {t_type.name}: {status_str} | Menzil: {min_val}-{max_val}m")
+            count += 1
+            
+        self.log_signal.emit(f"Toplam {count} kural güncellendi.")
 

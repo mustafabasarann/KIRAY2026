@@ -5,7 +5,7 @@ from PySide6.QtGui import QImage, QPixmap
 import datetime
 
 from ..backend.controller import Controller  # Use Real Controller
-from ..vision.camera_vision import CameraVisionProvider
+from ..vision.mock_vision import MockVisionProvider
 from ..vision.vision_worker import VisionWorker
 from ..common.types import SystemMode
 
@@ -22,9 +22,13 @@ class MainWindow(QMainWindow):
         self.resize(1200, 850)
 
         # 1. Initialize System Components
-        self.vision_provider = CameraVisionProvider()
-        self.vision_provider.start_stream() # Kamera Akışını Başlat
-        self.controller = Controller(vision_provider=self.vision_provider) # Real Controller with link to vision
+        self.controller = Controller() # Real Controller
+        self.vision_provider = MockVisionProvider()
+        
+        # Simülasyon Feedback: Ateş edilince hedef yok olsun
+        if hasattr(self.vision_provider, 'destroy_target'):
+            self.controller.on_fire_callback = self.vision_provider.destroy_target
+
         self.vision_worker = VisionWorker(self.vision_provider)
 
         # 2. Setup UI
@@ -113,6 +117,7 @@ class MainWindow(QMainWindow):
         
         # 3. SCANNING Page
         self.page_scanning = ScanningModeWidget(self.controller)
+        self.page_scanning.log_signal.connect(self.log) # Bağlantı eklendi
         self.mode_stack.addWidget(self.page_scanning)
 
         self.control_layout.addWidget(self.mode_stack)

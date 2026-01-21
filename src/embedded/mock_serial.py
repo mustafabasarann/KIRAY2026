@@ -1,36 +1,56 @@
+import threading
 import time
 import random
 
-class MockSerialHandler:
-    def __init__(self, port="COM3", baudrate=115200):
-        self.port = port
-        self.baudrate = baudrate
-        self.is_open = False
-        print(f"[MockSerial] Initialized on {port}@{baudrate}")
-
-    def open(self):
+class MockSerial:
+    """
+    Teensy 4.1 taklidi yapar.
+    Sanal bir COM portu DEĞİL, Controller içinde 'serial_port' yerine geçecek bir nesne.
+    """
+    def __init__(self):
         self.is_open = True
-        print("[MockSerial] Connection Opened.")
+        self.in_waiting = 0
+        self._buffer = []
+        self._running = True
+        
+        # Simüle edilen durum
+        self.azimuth = 0.0
+        self.elevation = 0.0
+        self.distance = 0.0
+        
+        self.target_dist = 12.0 # Test için varsayılan bir mesafe
+        
+        self.thread = threading.Thread(target=self._device_loop, daemon=True)
+        self.thread.start()
+        
+    def _device_loop(self):
+        while self._running:
+            # Telemetri üret (10Hz)
+            # Mesafe biraz oynasın
+            self.distance = self.target_dist + random.uniform(-0.2, 0.2)
+            
+            msg = f"STS:{self.azimuth:.1f},{self.elevation:.1f},{self.distance:.1f};\n"
+            self._buffer.append(msg.encode('utf-8'))
+            self.in_waiting += len(msg)
+            
+            time.sleep(0.1)
+
+    def readline(self):
+        if self._buffer:
+            data = self._buffer.pop(0)
+            self.in_waiting -= len(data.decode('utf-8')) # Yaklaşık
+            if self.in_waiting < 0: self.in_waiting = 0
+            return data
+        return b""
+
+    def write(self, data):
+        # Gelen komutu işle
+        s = data.decode('utf-8').strip()
+        if s.startswith("SPD:"):
+            # SPD:0.5,0.2;
+            pass
+        elif s.startswith("FIRE;"):
+            print(f"[MOCK HARDWARE] FIRE COMMAND RECEIVED! BOOM!")
 
     def close(self):
-        self.is_open = False
-        print("[MockSerial] Connection Closed.")
-
-    def write(self, data: str):
-        if not self.is_open:
-            print("[MockSerial] Error: Port not open.")
-            return
-        print(f"[MockSerial] TX -> {data.strip()}")
-
-    def read_line(self) -> str:
-        if not self.is_open:
-            return ""
-        
-        # Simulate occasional telemetry data from Teensy
-        if random.random() > 0.8:
-            # STS:az,el,dist;
-            az = random.uniform(0, 360)
-            el = random.uniform(0, 90)
-            dist = random.uniform(50, 500)
-            return f"STS:{az:.1f},{el:.1f},{dist:.1f};\n"
-        return ""
+        self._running = False

@@ -7,7 +7,9 @@ from ..common.interfaces import IController
 from ..common.types import SystemMode, SystemState, Detection, TargetType
 
 from .strategies.tracking_strategy import TrackingStrategy
+from .strategies.tracking_strategy import TrackingStrategy
 from .strategies.scanning_strategy import ScanningStrategy
+from ..embedded.mock_serial import MockSerial
 
 class Controller(IController):
     def __init__(self, vision_provider=None):
@@ -72,7 +74,8 @@ class Controller(IController):
             except Exception as e:
                 print(f"[Controller] Bağlantı Hatası: {e}")
         else:
-            print("[Controller] UYGUN CİHAZ BULUNAMADI! (Mock Modu Çalışabilir)")
+            print("[Controller] UYGUN CİHAZ BULUNAMADI! Mock Serial Kullanılıyor.")
+            self.serial_port = MockSerial()
 
     def _serial_read_loop(self):
         """Sürekli olarak seri porttan veri okur (STS:az,el,dist;)"""
@@ -153,6 +156,18 @@ class Controller(IController):
         # Hedef seçilince otomatik takibe geçelim mi?
         # self.set_mode(SystemMode.TRACKING)
 
+    def update_stage3_rule(self, target_type: TargetType, min_m: float, max_m: float):
+        self.strategy_scanning.update_rule(target_type, min_m, max_m)
+        
+    def set_stage3_target_enabled(self, target_type: TargetType, enabled: bool):
+        self.strategy_scanning.set_target_enabled(target_type, enabled)
+
+    def set_stage3_tracking(self, active: bool):
+        self.strategy_scanning.set_tracking_active(active)
+
+    def set_stage3_auto_fire(self, auto: bool):
+        self.strategy_scanning.set_auto_fire(auto)
+
     def update(self, detections: List[Detection]):
         """
         Vision Worker tarafından her karede çağrılır.
@@ -218,6 +233,10 @@ class Controller(IController):
             # Arduino'da FIRE komutu tanımlanmamış olabilir ama gönderelim
             # Eğer tanımlı değilse logicleyeceği bir pin olabilir
             self._send_command("FIRE;") 
+            
+            # Simülasyon için Visual Feedback
+            if self.on_fire_callback and self._locked_target_id is not None:
+                self.on_fire_callback(self._locked_target_id) 
 
     def get_state(self) -> SystemState:
         return SystemState(
