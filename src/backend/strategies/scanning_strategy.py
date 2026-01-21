@@ -1,77 +1,143 @@
-from typing import List, Tuple
+from typing import List, Tuple, Optional
 from ...common.types import Detection, SystemState, TargetType
-from .base_strategy import BaseStrategy
 
-class ScanningStrategy(BaseStrategy):
+class ScanningStrategy:
     """
-    MOD 3: Seçmeli Otonom Mod.
-    Sadece düşmanları, belirli öncelik sırasına göre vurur.
+    Aşama 3 Strategiesi: Seçicili Otonom Mod.
+    - Dost hedefleri vurma.
+    - Düşman hedefleri menzile girince vur.
+    - Tekil hedef odaklanma.
     """
+    def __init__(self):
+        self.locked_target_id: Optional[int] = None
+        self.last_fire_time = 0.0
+        
+        # Hedef Tipine göre Vurulma Mesafeleri (Features.txt ve PDF Bazlı)
+        # (Min Metre, Max Metre)
+        # Hedef Tipine göre Vurulma Mesafeleri (Features.txt ve PDF Bazlı)
+        # (Min Metre, Max Metre)
+        self.ENGAGEMENT_RULES = {
+            TargetType.F16: (10.0, 15.0),
+            TargetType.HELICOPTER: (5.0, 15.0),
+            TargetType.ROCKET: (5.0, 15.0),
+            TargetType.UAV: (0.0, 15.0),
+            TargetType.MINI_UAV: (0.0, 15.0)
+        }
+        
+        # Hangi hedeflerin vurulacağı (Dinamik)
+        self.enabled_targets = {
+            TargetType.F16, 
+            TargetType.HELICOPTER,
+            TargetType.ROCKET,
+            TargetType.UAV,
+            TargetType.MINI_UAV
+        }
+        
+        # --- Workflow Controls ---
+        self.is_tracking_active = False # Start/Stop Tracking
+        self.is_auto_fire = True        # Auto/Manual Fire Toggle
+
+    def update_rule(self, target_type: TargetType, min_dist: float, max_dist: float):
+        if target_type in self.ENGAGEMENT_RULES:
+            self.ENGAGEMENT_RULES[target_type] = (min_dist, max_dist)
+            print(f"[Strategy] Updated Rule for {target_type.name}: {min_dist}-{max_dist}m")
+
+    def set_target_enabled(self, target_type: TargetType, enabled: bool):
+        if enabled:
+            self.enabled_targets.add(target_type)
+            print(f"[Strategy] Enabled: {target_type.name}")
+        else:
+            self.enabled_targets.discard(target_type)
+            # Eğer bu hedefe kilitliysek kilidi bırak
+            if self.locked_target_id:
+                pass 
+            print(f"[Strategy] Disabled: {target_type.name}")
     
-    def process(self, detections: List[Detection], state: SystemState) -> Tuple[float, float, bool, int]:
-        if not detections:
-            return 0.0, 0.0, False, None
+    def set_tracking_active(self, active: bool):
+        self.is_tracking_active = active
+        if not active:
+            self.locked_target_id = None # Stop tracking immediately
+        print(f"[Strategy] Tracking Active: {active}")
 
-        # 1. Filtrele: Dostları (ALLY_PLANE) çıkar
-        enemies = [d for d in detections if d.class_name != TargetType.ALLY_PLANE]
-        
-        if not enemies:
-            return 0.0, 0.0, False, None
+    def set_auto_fire(self, auto: bool):
+        self.is_auto_fire = auto
+        print(f"[Strategy] Auto Fire: {auto}")
 
-        # 2. Öncelik Sıralaması
-        priority_order = {
-            TargetType.ROCKET: 10,
-            TargetType.F16: 8,
-            TargetType.HELICOPTER: 6,
-            TargetType.UAV: 4,
-            TargetType.MINI_UAV: 2,
-            TargetType.UNKNOWN: 0
-        }
-        
-        # Puanı en yüksek olanı seç
-        enemies.sort(key=lambda x: priority_order.get(x.class_name, 0), reverse=True)
-        chosen_target = enemies[0]
-        
-        # Hedefleme
-        az_speed, el_speed = self._calculate_aim(chosen_target)
-        
-        # Ateşleme Kararı - Menzil Kuralları
-        should_fire = self._should_fire(chosen_target.class_name, state.distance_measure)
-        
-        return az_speed, el_speed, should_fire, chosen_target.id
-
-    def _calculate_aim(self, target: Detection) -> Tuple[float, float]:
-        cx, cy = target.center
-        frame_center_x = 320
-        frame_center_y = 240
-        
-        error_x = cx - frame_center_x
-        error_y = cy - frame_center_y
-        
-        kp = 2.0
-        az_speed = error_x * kp
-        el_speed = -error_y * kp
-        
-        max_speed = 1000.0
-        az_speed = max(min(az_speed, max_speed), -max_speed)
-        el_speed = max(min(el_speed, max_speed), -max_speed)
-        
-        return az_speed, el_speed
-
-    def _should_fire(self, target_type: TargetType, distance: float) -> bool:
+    def process(self, detections: List[Detection], state: SystemState) -> Tuple[float, float, bool, Optional[int]]:
         """
-        Mod 3 için spesifik menzil kuralları (Features.txt v1'den)
+        Döndürür: (az_speed, el_speed, should_fire, locked_target_id)
         """
-        ranges = {
-            TargetType.F16:         (10.0, 15.0),
-            TargetType.HELICOPTER:  (5.0, 15.0),
-            TargetType.ROCKET:      (5.0, 15.0),
-            TargetType.UAV:         (0.0, 15.0),
-            TargetType.MINI_UAV:    (0.0, 15.0),
-        }
+        # Eğer Tracking Aktif değilse, sadece tespitleri (logları) izleriz ama motor oynatmayız ve ateş etmeyiz
+        if not self.is_tracking_active:
+             # Loglama için target seçimi yapılabilir ama şimdilik "idle" gibi dursun
+             # Ya da sadece hedef bulmayı simüle edelim ama output üretmeyelim
+             return 0.0, 0.0, False, None
+
+        # 1. Mevcut kilitli hedef hala listede mi?
+        target = None
         
-        if target_type in ranges:
-            min_dist, max_dist = ranges[target_type]
-            return min_dist <= distance <= max_dist
+        # Eğer kilitliysek önce onu bulmaya çalışalım
+        if self.locked_target_id is not None:
+            for d in detections:
+                if d.id == self.locked_target_id:
+                    target = d
+                    break
+            # Bulamadıysak kilidi bırak
+            if target is None:
+                self.locked_target_id = None
+        
+        # 2. Eğer hedef yoksa yeni hedef seç (Dost OLMAYAN ve EN YAKIN)
+        if target is None:
+            potential_targets = []
+            for d in detections:
+                if d.class_name in self.enabled_targets:
+                    potential_targets.append(d)
             
-        return False
+            if potential_targets:
+                # Merkezden en az sapması olana kilitlen (veya rastgele/ilk)
+                # Basitlik için ilkini alalım
+                target = potential_targets[0]
+                self.locked_target_id = target.id
+                print(f"[Strategy] New Target Locked: {target.class_name} (ID: {target.id})")
+
+        # 3. Hala hedef yoksa dur
+        if target is None:
+            return 0.0, 0.0, False, None
+
+        # 4. Hedefe yönelme (Basit P Kontrol)
+        # Görüntü merkezi (Varsayım 640x480)
+        FRAME_CX, FRAME_CY = 320, 240
+        dx = target.center[0] - FRAME_CX
+        dy = target.center[1] - FRAME_CY # Y koordinatı genelde aşağı pozitiftir, motor için ters olabilir
+        
+        # Deadzone
+        if abs(dx) < 20: dx = 0
+        if abs(dy) < 20: dy = 0
+        
+        # Hız hesapla (Basit oransal)
+        kp = 0.05
+        az_speed = dx * kp
+        el_speed = dy * kp * -1 # Pitch yukarı için negatif olabilir, duruma göre ayarla
+        
+        # Sınırla
+        az_speed = max(-1.0, min(1.0, az_speed))
+        el_speed = max(-1.0, min(1.0, el_speed))
+
+        # 5. Ateşleme Kontrolü
+        should_fire = False
+        dist = state.distance_measure
+        
+        # Sadece hedefe hizalıysak mesafeye bak (Bunu basitleştirebiliriz)
+        # Mesela dx, dy sıfır ise (Deadzone içinde)
+        if dx == 0 and dy == 0:
+            min_dist, max_dist = self.ENGAGEMENT_RULES.get(target.class_name, (999, 999))
+            
+            # Mesafe kuralı
+            if min_dist <= dist <= max_dist:
+                # Sadece Otonom Atış açıksa ateşlenir
+                if self.is_auto_fire:
+                    should_fire = True
+            else:
+                pass
+
+        return az_speed, el_speed, should_fire, self.locked_target_id
