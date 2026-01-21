@@ -56,8 +56,6 @@ class MainWindow(QMainWindow):
         # Klavye Durumu (Çapraz hareket için)
         self.pressed_keys = set()
 
-    # ... (Rest of setup methods unchanged)
-
     def _setup_video_panel(self):
         # Video Display Area
         self.video_container = QWidget()
@@ -114,6 +112,7 @@ class MainWindow(QMainWindow):
         
         # 2. TRACKING Page
         self.page_tracking = TrackingModeWidget(self.controller)
+        self.page_tracking.log_signal.connect(self.log) # Bağlantı eklendi
         self.mode_stack.addWidget(self.page_tracking)
         
         # 3. SCANNING Page
@@ -193,52 +192,90 @@ class MainWindow(QMainWindow):
         timestamp = datetime.datetime.now().strftime("%H:%M:%S")
         self.log_console.append(f"[{timestamp}] {message}")
 
-    # --- KEYBOARD HANDLING (Support Diagonal) ---
+    # --- KEYBOARD HANDLING (Arrow Keys for Manual Mode) ---
     def keyPressEvent(self, event):
-        if self.controller.get_state().mode == SystemMode.ASAMA_1:
-            key = event.key()
-            if key == Qt.Key_W:
-                self.pressed_keys.add("W")
-            elif key == Qt.Key_S:
-                self.pressed_keys.add("S")
-            elif key == Qt.Key_A:
-                self.pressed_keys.add("A")
-            elif key == Qt.Key_D:
-                self.pressed_keys.add("D")
-            elif key == Qt.Key_X:
-                self.log("ATEŞLENDİ! (Klavye)")
-                self.controller.fire()
+        # Sadece ASAMA_1 (Manuel) modunda yön tuşlarını yakala
+        # VE ManualMode sayfasında "Klavye" sekmesi açık olmalı
+        if self.controller.get_state().mode != SystemMode.ASAMA_1:
+            super().keyPressEvent(event)
+            return
             
-            self._update_movement_from_keys()
+        if not self.page_manual.is_keyboard_tab_active():
+            super().keyPressEvent(event)
+            return
+            
+        key = event.key()
+        if key == Qt.Key_Up:
+            self.pressed_keys.add("UP")
+        elif key == Qt.Key_Down:
+            self.pressed_keys.add("DOWN")
+        elif key == Qt.Key_Left:
+            self.pressed_keys.add("LEFT")
+        elif key == Qt.Key_Right:
+            self.pressed_keys.add("RIGHT")
+        elif key == Qt.Key_Space:
+            self.log("ATEŞLENDİ! (Klavye)")
+            self.controller.fire()
+        else:
+            super().keyPressEvent(event)
+            return
+        
+        self._update_movement_from_keys()
 
     def keyReleaseEvent(self, event):
-        if self.controller.get_state().mode == SystemMode.ASAMA_1:
-            key = event.key()
-            if key == Qt.Key_W:
-                self.pressed_keys.discard("W")
-            elif key == Qt.Key_S:
-                self.pressed_keys.discard("S")
-            elif key == Qt.Key_A:
-                self.pressed_keys.discard("A")
-            elif key == Qt.Key_D:
-                self.pressed_keys.discard("D")
+        if self.controller.get_state().mode != SystemMode.ASAMA_1:
+            super().keyReleaseEvent(event)
+            return
+
+        if not self.page_manual.is_keyboard_tab_active():
+            super().keyReleaseEvent(event)
+            return
             
-            self._update_movement_from_keys()
+        key = event.key()
+        if key == Qt.Key_Up:
+            self.pressed_keys.discard("UP")
+        elif key == Qt.Key_Down:
+            self.pressed_keys.discard("DOWN")
+        elif key == Qt.Key_Left:
+            self.pressed_keys.discard("LEFT")
+        elif key == Qt.Key_Right:
+            self.pressed_keys.discard("RIGHT")
+        else:
+            super().keyReleaseEvent(event)
+            return
+        
+        self._update_movement_from_keys()
 
     def _update_movement_from_keys(self):
         az = 0.0
         el = 0.0
         
-        if "W" in self.pressed_keys: el += 1.0
-        if "S" in self.pressed_keys: el -= 1.0
-        if "A" in self.pressed_keys: az -= 1.0
-        if "D" in self.pressed_keys: az += 1.0
+        direction_name = []
+        if "UP" in self.pressed_keys: 
+            el += 1.0
+            direction_name.append("YUKARI")
+        if "DOWN" in self.pressed_keys: 
+            el -= 1.0
+            direction_name.append("AŞAĞI")
+        if "LEFT" in self.pressed_keys: 
+            az -= 1.0
+            direction_name.append("SOL")
+        if "RIGHT" in self.pressed_keys: 
+            az += 1.0
+            direction_name.append("SAĞ")
         
-        # Log only if changed (optional, here just updates controller)
         self.controller.set_manual_velocity(az, el)
         
-        # Hareket varsa logla (opsiyonel, spam olmasın diye sadece değişimde loglanabilir)
-        # self.log(f"Hız: Az={az}, El={el}")
+        # Log Logic: Sadece durum değiştiğinde log at
+        current_dir_str = "+".join(direction_name) if direction_name else "DUR"
+        
+        if not hasattr(self, '_last_dir_str'):
+            self._last_dir_str = "DUR"
+            
+        if current_dir_str != self._last_dir_str:
+            if current_dir_str != "DUR":
+                self.log(f"Manuel Hareket: {current_dir_str}")
+            self._last_dir_str = current_dir_str
 
     def closeEvent(self, event):
         self.vision_worker.stop()

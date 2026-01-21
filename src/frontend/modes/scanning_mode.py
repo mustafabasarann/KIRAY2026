@@ -1,3 +1,4 @@
+
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QGridLayout, QCheckBox, QDoubleSpinBox, QGroupBox, QPushButton, QHBoxLayout, QRadioButton, QButtonGroup
 from PySide6.QtCore import Qt, Signal
 from ...common.types import TargetType
@@ -188,3 +189,4 @@ class ScanningModeWidget(QWidget):
             count += 1
             
         self.log_signal.emit(f"Toplam {count} kural güncellendi.")
+

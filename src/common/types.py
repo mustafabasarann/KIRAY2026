@@ -29,6 +29,7 @@ class Detection:
     bbox: Tuple[int, int, int, int] # (x1, y1, x2, y2)
     center: Tuple[int, int] # (cx, cy)
     timestamp: float        # Time of capture
+    distance: Optional[float] = None # Mock/Lidar distance (Optional)
 
 @dataclass
 class SystemState:

@@ -40,68 +40,166 @@ class ManualModeWidget(QWidget):
         # Keyboard focus needed globally for the widget
         self.setFocusPolicy(Qt.StrongFocus)
 
+    def is_keyboard_tab_active(self) -> bool:
+        """Returns True if the Keyboard tab is currently selected."""
+        return self.tabs.currentIndex() == 0
+
     # ... (setup methods same until Connect Signals) ...
 
     def _setup_keyboard_tab(self):
         layout = QVBoxLayout(self.tab_keyboard)
         layout.setAlignment(Qt.AlignCenter)
         
-        info_label = QLabel(
-            "KLAVYE KONTROLÜ AKTİF\n\n"
-            "W : Yukarı\n"
-            "S : Aşağı\n"
-            "A : Sol\n"
-            "D : Sağ\n\n"
-            "❌ (X Tuşu) : ATEŞ"
-        )
-        info_label.setAlignment(Qt.AlignCenter)
-        info_label.setStyleSheet("font-size: 16px; font-weight: bold; color: white;")
-        layout.addWidget(info_label)
+        # Helper to create a styled key label
+        def create_key(text, width=60):
+            lbl = QLabel(text)
+            lbl.setAlignment(Qt.AlignCenter)
+            lbl.setFixedSize(width, 60)
+            lbl.setStyleSheet("""
+                background-color: #444; 
+                color: white; 
+                border: 2px solid #666; 
+                border-radius: 8px; 
+                font-size: 20px; 
+                font-weight: bold;
+            """)
+            return lbl
+
+        # Grid for Arrow Keys
+        key_container = QWidget()
+        k_layout = QGridLayout(key_container)
+        
+        #   ^
+        # < v >
+        k_layout.addWidget(create_key("↑"), 0, 1)
+        k_layout.addWidget(create_key("←"), 1, 0)
+        k_layout.addWidget(create_key("↓"), 1, 1)
+        k_layout.addWidget(create_key("→"), 1, 2)
+        
+        layout.addWidget(key_container, alignment=Qt.AlignCenter)
+        
+        layout.addSpacing(20)
+        
+        # Space Key
+        space_key = create_key("SPACE (ATEŞ)", width=200)
+        space_key.setStyleSheet("""
+            background-color: #D32F2F; 
+            color: white; 
+            border: 2px solid #B71C1C; 
+            border-radius: 8px; 
+            font-size: 18px; 
+            font-weight: bold;
+        """)
+        layout.addWidget(space_key, alignment=Qt.AlignCenter)
+        
+        layout.addStretch()
 
     def _setup_buttons_tab(self):
         layout = QVBoxLayout(self.tab_buttons)
         
         dpad_container = QWidget()
         dpad_layout = QGridLayout(dpad_container)
+        dpad_layout.setSpacing(10) # Butonlar arası boşluk
         layout.addWidget(dpad_container, alignment=Qt.AlignCenter)
         
-        self.btn_up = QPushButton("YUKARI")
-        self.btn_down = QPushButton("AŞAĞI")
-        self.btn_left = QPushButton("SOL")
-        self.btn_right = QPushButton("SAĞ")
-        self.btn_fire = QPushButton("ATEŞ")
-        
-        btn_style = "font-weight: bold; padding: 20px; font-size: 14px;"
-        fire_style = "background-color: #D32F2F; color: white; font-weight: bold; padding: 20px; border-radius: 50%;"
-        
-        for btn in [self.btn_up, self.btn_down, self.btn_left, self.btn_right]:
-            btn.setStyleSheet(btn_style)
-            btn.setFocusPolicy(Qt.NoFocus) # Prevent stealing arrows
-            
-        self.btn_fire.setStyleSheet(fire_style)
-        self.btn_fire.setFixedSize(100, 100)
-        self.btn_fire.setFocusPolicy(Qt.NoFocus)
+        # Helper to create styled buttons
+        def create_btn(text):
+            btn = QPushButton(text)
+            btn.setStyleSheet("""
+                QPushButton {
+                    font-weight: bold; 
+                    padding: 15px; 
+                    font-size: 14px;
+                    background-color: #444;
+                    color: white;
+                    border: 2px solid #555;
+                    border-radius: 8px;
+                }
+                QPushButton:pressed {
+                    background-color: #666;
+                }
+            """)
+            btn.setFocusPolicy(Qt.NoFocus)
+            return btn
 
+        # Create 8 Directional Buttons
+        self.btn_up_left    = create_btn("↖")
+        self.btn_up         = create_btn("↑")
+        self.btn_up_right   = create_btn("↗")
+        self.btn_left       = create_btn("←")
+        # Center is empty or can be a dot
+        self.btn_right      = create_btn("→")
+        self.btn_down_left  = create_btn("↙")
+        self.btn_down       = create_btn("↓")
+        self.btn_down_right = create_btn("↘")
+
+        # Layout 3x3
+        # Row 0
+        dpad_layout.addWidget(self.btn_up_left, 0, 0)
         dpad_layout.addWidget(self.btn_up, 0, 1)
+        dpad_layout.addWidget(self.btn_up_right, 0, 2)
+        # Row 1
         dpad_layout.addWidget(self.btn_left, 1, 0)
+        # Center (1,1) empty
         dpad_layout.addWidget(self.btn_right, 1, 2)
+        # Row 2
+        dpad_layout.addWidget(self.btn_down_left, 2, 0)
         dpad_layout.addWidget(self.btn_down, 2, 1)
+        dpad_layout.addWidget(self.btn_down_right, 2, 2)
         
         layout.addSpacing(20)
+        
+        # Fire Button
+        self.btn_fire = QPushButton("ATEŞ")
+        self.btn_fire.setStyleSheet("""
+            QPushButton {
+                background-color: #D32F2F; 
+                color: white; 
+                font-weight: bold; 
+                padding: 10px; 
+                border-radius: 50%;
+                font-size: 18px;
+            }
+            QPushButton:pressed {
+                background-color: #B71C1C;
+            }
+        """)
+        self.btn_fire.setFixedSize(120, 120)
+        self.btn_fire.setFocusPolicy(Qt.NoFocus)
         layout.addWidget(self.btn_fire, alignment=Qt.AlignCenter)
 
-        # Connect Signals with Logging
-        self.btn_up.pressed.connect(lambda: self._manual_move(0, 1.0, "YUKARI"))
-        self.btn_up.released.connect(lambda: self._manual_move(0, 0.0, None))
+        # Connect Signals (8 Directions)
+        # Up (0, +1)
+        self.btn_up.pressed.connect(lambda: self._manual_move(0.0, 1.0, "YUKARI"))
+        self.btn_up.released.connect(lambda: self._manual_move(0.0, 0.0, None))
         
-        self.btn_down.pressed.connect(lambda: self._manual_move(0, -1.0, "AŞAĞI"))
-        self.btn_down.released.connect(lambda: self._manual_move(0, 0.0, None))
+        # Down (0, -1)
+        self.btn_down.pressed.connect(lambda: self._manual_move(0.0, -1.0, "AŞAĞI"))
+        self.btn_down.released.connect(lambda: self._manual_move(0.0, 0.0, None))
         
+        # Left (-1, 0)
         self.btn_left.pressed.connect(lambda: self._manual_move(-1.0, 0.0, "SOL"))
-        self.btn_left.released.connect(lambda: self._manual_move(0, 0.0, None))
+        self.btn_left.released.connect(lambda: self._manual_move(0.0, 0.0, None))
         
+        # Right (+1, 0)
         self.btn_right.pressed.connect(lambda: self._manual_move(1.0, 0.0, "SAĞ"))
-        self.btn_right.released.connect(lambda: self._manual_move(0, 0.0, None))
+        self.btn_right.released.connect(lambda: self._manual_move(0.0, 0.0, None))
+        
+        # Up-Left (-1, +1)
+        self.btn_up_left.pressed.connect(lambda: self._manual_move(-1.0, 1.0, "SOL+YUKARI"))
+        self.btn_up_left.released.connect(lambda: self._manual_move(0.0, 0.0, None))
+        
+        # Up-Right (+1, +1)
+        self.btn_up_right.pressed.connect(lambda: self._manual_move(1.0, 1.0, "SAĞ+YUKARI"))
+        self.btn_up_right.released.connect(lambda: self._manual_move(0.0, 0.0, None))
+        
+        # Down-Left (-1, -1)
+        self.btn_down_left.pressed.connect(lambda: self._manual_move(-1.0, -1.0, "SOL+AŞAĞI"))
+        self.btn_down_left.released.connect(lambda: self._manual_move(0.0, 0.0, None))
+        
+        # Down-Right (+1, -1)
+        self.btn_down_right.pressed.connect(lambda: self._manual_move(1.0, -1.0, "SAĞ+AŞAĞI"))
+        self.btn_down_right.released.connect(lambda: self._manual_move(0.0, 0.0, None))
         
         self.btn_fire.clicked.connect(self._fire_action)
 
