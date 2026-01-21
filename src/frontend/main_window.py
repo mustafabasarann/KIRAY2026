@@ -5,7 +5,7 @@ from PySide6.QtGui import QImage, QPixmap
 import datetime
 
 from ..backend.controller import Controller  # Use Real Controller
-from ..vision.mock_vision import MockVisionProvider
+from ..vision.camera_vision import CameraVisionProvider
 from ..vision.vision_worker import VisionWorker
 from ..common.types import SystemMode
 
@@ -22,14 +22,10 @@ class MainWindow(QMainWindow):
         self.resize(1200, 850)
 
         # 1. Initialize System Components
-        self.controller = Controller() # Real Controller
-        self.vision_provider = MockVisionProvider()
-        
-        # Simülasyon Feedback: Ateş edilince hedef yok olsun
-        if hasattr(self.vision_provider, 'destroy_target'):
-            self.controller.on_fire_callback = self.vision_provider.destroy_target
-
+        self.vision_provider = CameraVisionProvider()
+        self.controller = Controller(vision_provider=self.vision_provider) # Real Controller
         self.vision_worker = VisionWorker(self.vision_provider)
+
 
         # 2. Setup UI
         self.central_widget = QWidget()

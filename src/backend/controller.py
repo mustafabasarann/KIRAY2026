@@ -9,7 +9,7 @@ from ..common.types import SystemMode, SystemState, Detection, TargetType
 from .strategies.tracking_strategy import TrackingStrategy
 from .strategies.tracking_strategy import TrackingStrategy
 from .strategies.scanning_strategy import ScanningStrategy
-from ..embedded.mock_serial import MockSerial
+# from ..embedded.mock_serial import MockSerial (Removed)
 
 class Controller(IController):
     def __init__(self, vision_provider=None):
@@ -32,6 +32,9 @@ class Controller(IController):
         
         # Sensör Verileri
         self._last_distance_measure = 0.0 # Telemetry ile güncellenecek
+        
+        # Callback for visual feedback (simülasyon için)
+        self.on_fire_callback = None
 
         # Ayarlar (Config)
         self.MAX_RANGE_M = 150.0 
@@ -74,8 +77,8 @@ class Controller(IController):
             except Exception as e:
                 print(f"[Controller] Bağlantı Hatası: {e}")
         else:
-            print("[Controller] UYGUN CİHAZ BULUNAMADI! Mock Serial Kullanılıyor.")
-            self.serial_port = MockSerial()
+            print("[Controller] UYGUN CİHAZ BULUNAMADI! (Mock Serial Kaldırıldı)")
+            self.serial_port = None
 
     def _serial_read_loop(self):
         """Sürekli olarak seri porttan veri okur (STS:az,el,dist;)"""
@@ -229,14 +232,22 @@ class Controller(IController):
 
     def fire(self):
         if self._is_armed:
-            print(f"[Controller] FIRE! Target: {self._locked_target_id}")
+            target_id = self._locked_target_id
+            
+            # Aşama 1 (Manuel) için Hit Check
+            if self._mode == SystemMode.ASAMA_1 and self.vision_provider and hasattr(self.vision_provider, 'check_manual_hit'):
+                 hit_id = self.vision_provider.check_manual_hit()
+                 if hit_id is not None:
+                     target_id = hit_id
+            
+            print(f"[Controller] FIRE! Target: {target_id}")
             # Arduino'da FIRE komutu tanımlanmamış olabilir ama gönderelim
             # Eğer tanımlı değilse logicleyeceği bir pin olabilir
             self._send_command("FIRE;") 
             
             # Simülasyon için Visual Feedback
-            if self.on_fire_callback and self._locked_target_id is not None:
-                self.on_fire_callback(self._locked_target_id) 
+            if self.on_fire_callback and target_id is not None:
+                self.on_fire_callback(target_id) 
 
     def get_state(self) -> SystemState:
         return SystemState(
