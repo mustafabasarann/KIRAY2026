@@ -15,6 +15,17 @@ class CameraVisionProvider(IVisionProvider):
     
     def __init__(self):
         self.cap = None
+        
+        # YOLO class_id -> TargetType mapping
+        self._class_id_to_target = {
+            0: TargetType.F16,
+            1: TargetType.HELICOPTER,
+            2: TargetType.ROCKET,
+            3: TargetType.UAV,
+            4: TargetType.MINI_UAV,
+            5: TargetType.ALLY_PLANE,
+        }
+
         self.current_mode = "IDLE"
         self.last_frame = None # Son okunan kareyi saklamak için
         # Tracking ayarları
@@ -77,16 +88,7 @@ class CameraVisionProvider(IVisionProvider):
         except:
             return 'cpu'
         
-        # YOLO class_id -> TargetType mapping (YOLO modelinizin class isimlerine göre ayarlayın)
-        # Varsayılan mapping (modelinize göre düzenleyin)
-        self._class_id_to_target = {
-            0: TargetType.F16,
-            1: TargetType.HELICOPTER,
-            2: TargetType.ROCKET,
-            3: TargetType.UAV,
-            4: TargetType.MINI_UAV,
-            5: TargetType.ALLY_PLANE,
-        }
+
 
     def set_mock_threshold(self, value: float):
         # Threshold, modelin güven skoru (conf) için kullanılabilir
