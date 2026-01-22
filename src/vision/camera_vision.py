@@ -1,19 +1,97 @@
 import cv2
 import numpy as np
-from typing import List
+import os
+import time
+from typing import List, Optional
+from ultralytics import YOLO  # YOLO kütüphanesini ekledik
+import torch  # GPU kontrolü için
+
+# Bu importların projenizdeki yerleri doğru kabul edilmiştir
 from ..common.interfaces import IVisionProvider
-from ..common.types import Detection
+from ..common.types import Detection, TargetType 
 
 class CameraVisionProvider(IVisionProvider):
-    """Kamera görüntüsü sağlayıcısı. Mock veri içermez."""
+    """Kamera görüntüsü ve YOLOv8 tespit sağlayıcısı."""
     
     def __init__(self):
         self.cap = None
         self.current_mode = "IDLE"
+        self.last_frame = None # Son okunan kareyi saklamak için
+        # Tracking ayarları
+        # Ultralytics track() ile ByteTrack kullanacağız; bu sayede aynı hedefe stabil ID verilir.
+        self._use_tracker = True
+        # Performans: YOLOv8 için optimal çözünürlük (640x640)
+        self._imgsz = 640  # YOLOv8'in en iyi çalıştığı boyut
+        
+        # GPU/CPU ayarı (Mac için MPS desteği)
+        self._device = self._detect_device()
+        
+        # --- MODEL YÜKLEME ---
+        try:
+            # Dosya yolunu dinamik olarak buluyoruz (src/vision/best.pt)
+            current_dir = os.path.dirname(os.path.abspath(__file__))
+            model_path = os.path.join(current_dir, 'best.pt')
+            
+            if not os.path.exists(model_path):
+                print(f"UYARI: Model dosyası bulunamadı: {model_path}")
+                print("Model olmadan çalışıyor (tespit yapılamayacak)")
+                self.model = None
+            else:
+                print(f"Model yükleniyor: {model_path}")
+                self.model = YOLO(model_path)
+                
+                # --- PERFORMANS AYARI 1: GPU KULLANIMI (Mac için MPS) ---
+                try:
+                    if torch.backends.mps.is_available():
+                        # Apple Silicon (M1/M2/M3) GPU desteği
+                        self.model.to('mps')
+                        self._device = 'mps'
+                        print("✅ Model Apple Metal (GPU) üzerinde çalışıyor - ÇOK HIZLI!")
+                    elif torch.cuda.is_available():
+                        # NVIDIA GPU desteği
+                        self.model.to('cuda')
+                        self._device = 'cuda'
+                        print("✅ Model NVIDIA GPU üzerinde çalışıyor - HIZLI!")
+                    else:
+                        self._device = 'cpu'
+                        print("⚠️  Model CPU üzerinde çalışıyor (Yavaş olabilir)")
+                except Exception as gpu_error:
+                    print(f"⚠️  GPU ayarı hatası, CPU kullanılıyor: {gpu_error}")
+                    self._device = 'cpu'
+                
+                print("Model başarıyla yüklendi.")
+        except Exception as e:
+            print(f"MODEL YÜKLEME HATASI: {e}")
+            self.model = None
+            self._device = 'cpu'
+    
+    def _detect_device(self) -> str:
+        """Kullanılabilir en iyi cihazı tespit eder"""
+        try:
+            if torch.backends.mps.is_available():
+                return 'mps'  # Apple Silicon GPU
+            elif torch.cuda.is_available():
+                return 'cuda'  # NVIDIA GPU
+            else:
+                return 'cpu'
+        except:
+            return 'cpu'
+        
+        # YOLO class_id -> TargetType mapping (YOLO modelinizin class isimlerine göre ayarlayın)
+        # Varsayılan mapping (modelinize göre düzenleyin)
+        self._class_id_to_target = {
+            0: TargetType.F16,
+            1: TargetType.HELICOPTER,
+            2: TargetType.ROCKET,
+            3: TargetType.UAV,
+            4: TargetType.MINI_UAV,
+            5: TargetType.ALLY_PLANE,
+        }
 
     def set_mock_threshold(self, value: float):
-        # Gerçek sistemde threshold kamera filtrelemesinde kullanılabilir
-        pass
+        # Threshold, modelin güven skoru (conf) için kullanılabilir
+        if self.model:
+            self.model.conf = value
         
     def set_system_mode(self, mode):
         """Sistem modunu günceller"""
@@ -23,12 +101,28 @@ class CameraVisionProvider(IVisionProvider):
             self.current_mode = str(mode)
 
     def apply_manual_movement(self, az_speed: float, el_speed: float):
-        # Gerçek kamerada manuel hareket görüntü işlemesi gerekmez (Kamera zaten hareket eder)
         pass
 
-    def check_manual_hit(self) -> bool:
-        # Gerçek sistemde "manual hit" görsel bir şey değildir, mermi atılır.
-        return False
+    def check_manual_hit(self) -> Optional[int]:
+        """Manuel modda merkeze yakın hedef var mı kontrol eder, varsa ID döner"""
+        if self.last_frame is None or self.model is None:
+            return None
+        
+        detections = self.get_detections()
+        if not detections:
+            return None
+        
+        # Frame merkezi (varsayılan 640x480)
+        frame_center_x, frame_center_y = 320, 240
+        threshold = 50  # Merkeze 50 piksel yakınsa "vurulabilir"
+        
+        for det in detections:
+            cx, cy = det.center
+            dist = ((cx - frame_center_x)**2 + (cy - frame_center_y)**2)**0.5
+            if dist < threshold:
+                return det.id
+        
+        return None
 
     def start_stream(self, source: int = 0) -> None:
         """Kamera akışını başlatır."""
@@ -54,12 +148,94 @@ class CameraVisionProvider(IVisionProvider):
         if not ret:
             return None
             
+        # Kareyi OpenCV (BGR) formatında saklıyoruz (YOLO BGR sever)
+        self.last_frame = frame 
+        
+        # Arayüz için RGB'ye çevirip döndürüyoruz
         frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         return frame_rgb
 
     def get_detections(self) -> List[Detection]:
-        # TODO: YOLOv8 entegrasyonu buraya gelecek
-        return []
+        """
+        Son alınan kare üzerinde YOLOv8 ile tespit yapar.
+        """
+        if self.model is None or self.last_frame is None:
+            return []
+
+        detections_list = []
+        
+        try:
+            # YOLO tahmini / tracking
+            # track() kullanırsak box.id gelir (ByteTrack). persist=True ile ID'ler frameler arasında korunur.
+            # --- PERFORMANS AYARI 2 & 3: Boyut ve Hafif Tracker ---
+            # imgsz=640: YOLOv8'in optimal çözünürlüğü (hız ve doğruluk dengesi)
+            # tracker="bytetrack.yaml": Daha hafif ve hızlı takip algoritması
+            # persist=True: Tracking modunun (ID atama) çalışması için şarttır
+            # device: Otomatik tespit edilen cihaz (MPS/CUDA/CPU)
+            
+            if self._use_tracker:
+                results = self.model.track(
+                    self.last_frame,
+                    verbose=False,
+                    persist=True,  # Tracking için şart - ID'ler frameler arasında korunur
+                    tracker="bytetrack.yaml",  # Hafif ve hızlı tracker
+                    imgsz=self._imgsz,  # 640x640 (YOLOv8 optimal)
+                    device=self._device,  # Otomatik tespit edilen cihaz
+                    half=False,  # FP16 (MPS'de bazen sorun çıkarabilir, gerekirse True yap)
+                )
+            else:
+                results = self.model(
+                    self.last_frame, 
+                    verbose=False, 
+                    imgsz=self._imgsz,
+                    device=self._device,
+                    half=False,
+                )
+            
+            for result in results:
+                for box in result.boxes:
+                    # Koordinatları al (x1, y1, x2, y2)
+                    x1, y1, x2, y2 = box.xyxy[0].tolist()
+                    x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
+                    
+                    # Güven skoru ve sınıf ID'si
+                    conf = float(box.conf[0])
+                    cls_id = int(box.cls[0])
+                    
+                    # Class ID'den TargetType'a çevir
+                    class_name = self._class_id_to_target.get(cls_id, TargetType.UNKNOWN)
+                    
+                    # Merkez noktası hesapla
+                    cx = int((x1 + x2) / 2)
+                    cy = int((y1 + y2) / 2)
+                    
+                    # Tracking ID: ByteTrack varsa box.id gelir, yoksa -1 (veya None) olabilir
+                    tracking_id = -1
+                    try:
+                        if getattr(box, "id", None) is not None:
+                            # Ultralytics bazen tensor döndürür
+                            tracking_id = int(box.id[0]) if hasattr(box.id, "__len__") else int(box.id)
+                    except Exception:
+                        tracking_id = -1
+                    
+                    # Detection nesnesi oluştur (doğru format)
+                    det = Detection(
+                        id=tracking_id,
+                        class_name=class_name,
+                        confidence=conf,
+                        bbox=(x1, y1, x2, y2),
+                        center=(cx, cy),
+                        timestamp=time.time(),
+                        distance=None  # Lidar'dan gelecek
+                    )
+                    detections_list.append(det)
+                    
+        except Exception as e:
+            print(f"Tespit Hatası: {e}")
+            import traceback
+            traceback.print_exc()
+            
+        return detections_list
 
     def stop(self):
         if self.cap:

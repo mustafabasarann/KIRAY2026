@@ -226,4 +226,4 @@ class ManualModeWidget(QWidget):
     def _fire_action(self):
         print("ATEŞLENDİ! (MANUEL)")
         self.log_signal.emit("ATEŞLENDİ! (MANUEL)")
-        # self.controller.fire() # Mock fire call if needed
+        self.controller.fire()  # Fire komutu aktif

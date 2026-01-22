@@ -1,13 +1,13 @@
 
 from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QLabel, QHBoxLayout, QPushButton, QStackedWidget, QTextEdit
 from PySide6.QtCore import Qt, Slot, QTimer
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtGui import QImage, QPixmap, QPainter, QPen, QColor, QFont
 import datetime
 
 from ..backend.controller import Controller  # Use Real Controller
 from ..vision.camera_vision import CameraVisionProvider
 from ..vision.vision_worker import VisionWorker
-from ..common.types import SystemMode
+from ..common.types import SystemMode, Detection
 
 # Import Mode Widgets
 from .modes.standby_mode import StandbyModeWidget
@@ -44,13 +44,22 @@ class MainWindow(QMainWindow):
         self.state_timer.timeout.connect(self.update_system_state)
         self.state_timer.start(100)
 
-        # 4. Start Vision Thread
+        # 4. Start camera in MAIN thread first (macOS camera permission prompt needs this)
+        try:
+            self.vision_provider.start_stream(0)
+        except Exception as e:
+            self.log(f"Kamera başlatma hatası (main thread): {e}")
+
+        # 5. Start Vision Thread
         self.vision_worker.start()
         
         self.log("Sistem Başlatıldı (BACKEND AKTİF).")
         
         # Klavye Durumu (Çapraz hareket için)
         self.pressed_keys = set()
+        # Son tespitler (overlay çizimi için)
+        self._last_detections: list[Detection] = []
+        self._last_detection_summary: str = ""
 
     def _setup_video_panel(self):
         # Video Display Area
@@ -153,12 +162,49 @@ class MainWindow(QMainWindow):
     @Slot(QImage)
     def update_video_label(self, frame: QImage):
         pixmap = QPixmap.fromImage(frame)
+
+        # --- Overlay: YOLO tespit kutularını çiz ---
+        if self._last_detections:
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setFont(QFont("Arial", 10))
+
+            pen = QPen(QColor(0, 255, 0))
+            pen.setWidth(2)
+            painter.setPen(pen)
+
+            for det in self._last_detections:
+                try:
+                    x1, y1, x2, y2 = det.bbox
+                    painter.drawRect(x1, y1, max(1, x2 - x1), max(1, y2 - y1))
+                    label = f"{det.class_name.value} ({det.confidence:.2f}) id:{det.id}"
+                    painter.drawText(x1 + 4, max(12, y1 - 4), label)
+                except Exception:
+                    # Tespit formatı beklenmedikse UI çökmemeli
+                    continue
+
+            painter.end()
+
         self.video_label.setPixmap(pixmap.scaled(
             self.video_label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
         ))
 
     @Slot(list)
     def handle_detections(self, detections: list):
+        # UI overlay için sakla
+        self._last_detections = detections or []
+
+        # Çalıştığını anlamak için: sadece özet değişince logla
+        if self._last_detections:
+            summary = f"{len(self._last_detections)} hedef: " + ", ".join(
+                [f"{d.class_name.value}({d.id})" for d in self._last_detections[:5]]
+            )
+        else:
+            summary = "0 hedef"
+        if summary != self._last_detection_summary:
+            self._last_detection_summary = summary
+            self.log(f"[YOLO] {summary}")
+
         # 1. Pass detections to Controller Logic
         self.controller.update(detections)
         

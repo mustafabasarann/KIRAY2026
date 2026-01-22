@@ -2,6 +2,7 @@ import numpy as np
 from PySide6.QtCore import QThread, Signal, QObject, Slot
 from PySide6.QtGui import QImage
 from ..common.interfaces import IVisionProvider
+import time
 
 class VisionWorker(QThread):
     # Signals to update the UI
@@ -12,34 +13,55 @@ class VisionWorker(QThread):
         super().__init__()
         self.vision_provider = vision_provider
         self._running = True
+        # Performans: tespiti her frame yapma. Video akıcı kalsın diye tespiti daha seyrek çalıştır.
+        # GPU varsa (MPS/CUDA) daha sık çalıştırabiliriz, CPU'da daha seyrek
+        self._detection_interval_ms = 300  # ~3 FPS detection (GPU varsa yeterli, CPU'da da makul)
+        self._last_detection_ts = 0.0
+        # Frame skip: her N frame'de bir detection yap (video akıcılığı için)
+        self._frame_counter = 0
+        self._frame_skip = 2  # Her 3 frame'de bir detection yap (0=her frame, 2=her 3 frame)
 
     def run(self):
         """Main loop for the vision thread."""
+        # Not: macOS'ta kamera izin penceresi background thread'den çıkınca OpenCV hata verebiliyor.
+        # Bu yüzden start_stream tercihen ana thread'de çağrılmalı. Yine de burada güvenli şekilde deneriz.
         try:
-            self.vision_provider.start_stream()
-            
+            try:
+                self.vision_provider.start_stream()
+            except Exception as e:
+                print(f"[VisionWorker] start_stream failed: {e}")
+
             while self._running:
-                # 1. Get the latest frame
-                frame = self.vision_provider.get_latest_frame()
-                if frame is not None:
-                    h, w, ch = frame.shape
-                    bytes_per_line = ch * w
-                    qt_frame = QImage(frame.data, w, h, bytes_per_line, QImage.Format_RGB888)
-                    self.frame_ready.emit(qt_frame.copy())
+                try:
+                    # Frame skip: her N frame'de bir detection yap
+                    self._frame_counter += 1
+                    should_process_detection = (self._frame_counter % (self._frame_skip + 1)) == 0
+                    
+                    # 1. Get the latest frame (her zaman oku ve emit et - video akıcılığı için)
+                    frame = self.vision_provider.get_latest_frame()
+                    if frame is not None:
+                        h, w, ch = frame.shape
+                        bytes_per_line = ch * w
+                        qt_frame = QImage(frame.data, w, h, bytes_per_line, QImage.Format_RGB888)
+                        self.frame_ready.emit(qt_frame.copy())
 
-                if self._running:
-                    # 2. Get detections
-                    detections = self.vision_provider.get_detections()
-                    if detections:
+                    # 2. Get detections (throttled + frame skip)
+                    # Sadece belirli frame'lerde ve belirli interval'da detection yap
+                    now = time.time()
+                    if should_process_detection and (now - self._last_detection_ts) * 1000.0 >= self._detection_interval_ms:
+                        detections = self.vision_provider.get_detections()
                         self.detections_ready.emit(detections)
+                        self._last_detection_ts = now
 
-                # Cap frame rate slightly to avoid 100% CPU on simple loop
-                self.msleep(30) # ~30 FPS
-                
-        except Exception as e:
-            print(f"[VisionWorker] CRITICAL ERROR: {e}")
-            import traceback
-            traceback.print_exc()
+                except Exception as e:
+                    # Tek bir hatada thread'i öldürmeyelim; logla ve devam et.
+                    print(f"[VisionWorker] loop error: {e}")
+                    import traceback
+                    traceback.print_exc()
+
+                # Cap frame rate - daha uzun sleep (daha az CPU)
+                self.msleep(33) # ~30 FPS (33ms = 30 FPS)
+
         finally:
             print("[VisionWorker] Thread Exiting.")
 

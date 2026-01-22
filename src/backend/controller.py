@@ -7,7 +7,6 @@ from ..common.interfaces import IController
 from ..common.types import SystemMode, SystemState, Detection, TargetType
 
 from .strategies.tracking_strategy import TrackingStrategy
-from .strategies.tracking_strategy import TrackingStrategy
 from .strategies.scanning_strategy import ScanningStrategy
 # from ..embedded.mock_serial import MockSerial (Removed)
 
@@ -241,9 +240,8 @@ class Controller(IController):
                      target_id = hit_id
             
             print(f"[Controller] FIRE! Target: {target_id}")
-            # Arduino'da FIRE komutu tanımlanmamış olabilir ama gönderelim
-            # Eğer tanımlı değilse logicleyeceği bir pin olabilir
-            self._send_command("FIRE;") 
+            # API_CONTRACT.md'ye göre FIRE:1; formatı
+            self._send_command("FIRE:1;") 
             
             # Simülasyon için Visual Feedback
             if self.on_fire_callback and target_id is not None:

@@ -49,8 +49,7 @@ class ScanningStrategy:
         else:
             self.enabled_targets.discard(target_type)
             # Eğer bu hedefe kilitliysek kilidi bırak
-            if self.locked_target_id:
-                pass 
+            # Not: Bu kontrolü process() içinde yapmak daha güvenli ama burada da yapabiliriz
             print(f"[Strategy] Disabled: {target_type.name}")
     
     def set_tracking_active(self, active: bool):
@@ -73,32 +72,50 @@ class ScanningStrategy:
              # Ya da sadece hedef bulmayı simüle edelim ama output üretmeyelim
              return 0.0, 0.0, False, None
 
-        # 1. Mevcut kilitli hedef hala listede mi?
+        # 1. Mevcut kilitli hedef hala listede mi ve hala enabled mı?
         target = None
         
         # Eğer kilitliysek önce onu bulmaya çalışalım
         if self.locked_target_id is not None:
             for d in detections:
                 if d.id == self.locked_target_id:
-                    target = d
-                    break
+                    # Hedef hala enabled ve dost değil mi kontrol et
+                    if d.class_name in self.enabled_targets and d.class_name != TargetType.ALLY_PLANE:
+                        target = d
+                        break
+                    else:
+                        # Hedef disabled oldu veya dost, kilidi bırak
+                        self.locked_target_id = None
+                        break
             # Bulamadıysak kilidi bırak
-            if target is None:
+            if target is None and self.locked_target_id is not None:
                 self.locked_target_id = None
         
         # 2. Eğer hedef yoksa yeni hedef seç (Dost OLMAYAN ve EN YAKIN)
         if target is None:
             potential_targets = []
             for d in detections:
-                if d.class_name in self.enabled_targets:
+                # Dost hedefleri hariç tut
+                if d.class_name != TargetType.ALLY_PLANE and d.class_name in self.enabled_targets:
                     potential_targets.append(d)
             
             if potential_targets:
-                # Merkezden en az sapması olana kilitlen (veya rastgele/ilk)
-                # Basitlik için ilkini alalım
-                target = potential_targets[0]
-                self.locked_target_id = target.id
-                print(f"[Strategy] New Target Locked: {target.class_name} (ID: {target.id})")
+                # Merkeze en yakın olanı seç (daha iyi hedefleme için)
+                FRAME_CX, FRAME_CY = 320, 240
+                best_target = None
+                min_dist_sq = float('inf')
+                
+                for d in potential_targets:
+                    cx, cy = d.center
+                    dist_sq = (cx - FRAME_CX)**2 + (cy - FRAME_CY)**2
+                    if dist_sq < min_dist_sq:
+                        min_dist_sq = dist_sq
+                        best_target = d
+                
+                if best_target:
+                    target = best_target
+                    self.locked_target_id = target.id
+                    print(f"[Strategy] New Target Locked: {target.class_name} (ID: {target.id})")
 
         # 3. Hala hedef yoksa dur
         if target is None:

@@ -6,6 +6,7 @@
 #define AZ_DIR_PIN 8
 #define EL_STEP_PIN 2
 #define EL_DIR_PIN 4
+#define FIRE_PIN 12  // Ateşleme mekanizması için pin (gerekirse değiştirin)
 
 // --- SERIAL CONFIG ---
 #define SERIAL_BAUD 115200
@@ -36,6 +37,8 @@ void setup() {
   // Serial1.begin(115200);
 
   pinMode(LED_BUILTIN, OUTPUT);
+  pinMode(FIRE_PIN, OUTPUT);
+  digitalWrite(FIRE_PIN, LOW);  // Başlangıçta kapalı
 }
 
 void loop() {
@@ -93,6 +96,18 @@ void parseCommand(String cmd) {
 
       // Toggle LED on command for feedback
       digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));
+    }
+  } else if (commandType == "FIRE") {
+    // FIRE:1; formatında gelir
+    int fireValue = values.toInt();
+    if (fireValue == 1) {
+      // Ateşleme mekanizmasını tetikle
+      digitalWrite(FIRE_PIN, HIGH);
+      delay(100);  // Kısa bir pulse (süre donanıma göre ayarlanabilir)
+      digitalWrite(FIRE_PIN, LOW);
+      
+      // Onay gönder
+      Serial.println("ACK:FIRE;");
     }
   } else if (commandType == "PING") {
     Serial.println("ACK:PONG;");
