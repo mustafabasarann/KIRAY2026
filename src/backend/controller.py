@@ -46,6 +46,11 @@ class Controller(IController):
         self.strategy_tracking = TrackingStrategy()
         self.strategy_scanning = ScanningStrategy()
 
+        # --- SERIAL CONNECTION CONFIG ---
+        # Eğer manuel port belirtilirse otomatik tarama devre dışı kalır.
+        # Örn: "/dev/tty.usbmodem14201" veya "COM3"
+        self.SERIAL_PORT_MANUAL = "/dev/cu.usbmodem53946001"  # teensy portu
+        
         # --- SERIAL CONNECTION ---
         self.serial_port = None
         self._connect_serial()
@@ -56,30 +61,48 @@ class Controller(IController):
         self.read_thread.start()
 
     def _connect_serial(self):
-        """Otomatik olarak portu bul ve bağlan"""
-        ports = list(serial.tools.list_ports.comports())
+        """Otomatik veya manuel olarak portu bul ve bağlan"""
         target_port = None
         
-        # Mac için genelde /dev/tty.usbmodem veya /dev/ttyUSB
-        # Mac: /dev/tty.usbmodem, Linux: /dev/ttyUSB, Windows: COMx (Description has USB)
-        possible_patterns = ["usbmodem", "usbserial", "USB", "Teensy", "Arduino", "Serial"]
-        
-        print("Mevcut Portlar:")
-        for p in ports:
-            print(f" - {p.device} | {p.description}")
-            # Check both device name and description
-            for pattern in possible_patterns:
-                if pattern in p.device or pattern in p.description:
-                    target_port = p.device
+        # 1. Manuel Port Kontrolü
+        if self.SERIAL_PORT_MANUAL:
+            print(f"[Controller] Manuel Port Ayarlı: {self.SERIAL_PORT_MANUAL}")
+            target_port = self.SERIAL_PORT_MANUAL
+            
+        else:
+            # 2. Otomatik Port Arama
+            ports = list(serial.tools.list_ports.comports())
+            
+            # Mac için genelde /dev/tty.usbmodem, /dev/ttyUSB veya /dev/cu.usbmodem
+            possible_patterns = [
+                "usbmodem", "usbserial", "USB", "Teensy", "Arduino", "Serial", 
+                "tty.", "cu."
+            ]
+            
+            print("Mevcut Portlar:")
+            for p in ports:
+                print(f" - {p.device} | {p.description}")
+                # Check both device name and description
+                for pattern in possible_patterns:
+                    if pattern in p.device or pattern in p.description:
+                        # Bluetooth ve Debug portlarını filtrele
+                        if any(x in p.device or x in p.description for x in ["Bluetooth", "debug-console", "wlan-debug"]):
+                            continue
+                            
+                        target_port = p.device
+                        break
+                if target_port:
                     break
         
         if target_port:
             try:
-                self.serial_port = serial.Serial(target_port, 115200, timeout=1)
+                # Mac/Linux: dsrdtr=True, rtscts=False genellikle Arduino ile daha stabil çalışır
+                self.serial_port = serial.Serial(target_port, 115200, timeout=1, dsrdtr=True)
                 print(f"[Controller] Bağlandı: {target_port}")
                 time.sleep(2) # Arduino reset beklemesi
             except Exception as e:
-                print(f"[Controller] Bağlantı Hatası: {e}")
+                print(f"[Controller] Bağlantı Hatası ({target_port}): {e}")
+                self.serial_port = None
         else:
             print("[Controller] UYGUN CİHAZ BULUNAMADI! (Mock Serial Kaldırıldı)")
             self.serial_port = None
@@ -90,10 +113,15 @@ class Controller(IController):
             if self.serial_port and self.serial_port.is_open:
                 try:
                     if self.serial_port.in_waiting > 0:
-                        line = self.serial_port.readline().decode('utf-8').strip()
-                        self._parse_telemetry(line)
+                        # Hata toleranslı okuma (errors='replace')
+                        line = self.serial_port.readline().decode('utf-8', errors='replace').strip()
+                        if line:
+                            # Debug: Gelen veriyi gör (Telemetri çok sıksa yorum satırı yapılabilir)
+                            # print(f"[Serial RX] {line}")
+                            self._parse_telemetry(line)
                 except Exception as e:
                     print(f"Serial Read Error: {e}")
+                    time.sleep(1) # Hata durumunda bekle
             time.sleep(0.01)
 
     def _parse_telemetry(self, line: str):
@@ -115,6 +143,8 @@ class Controller(IController):
             try:
                 full_cmd = f"{cmd}\n"
                 self.serial_port.write(full_cmd.encode('utf-8'))
+                # Debug: Giden komutu gör
+                # print(f"[Serial TX] {cmd}")
             except Exception as e:
                 print(f"Serial Write Error: {e}")
 

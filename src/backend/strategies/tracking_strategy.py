@@ -35,16 +35,15 @@ class TrackingStrategy(BaseStrategy):
         # set edilebilmeli veya buradan override edilmeli.
         current_distance = state.distance_measure
         
-        # DEBUG/TEST: Eğer gerçek lidar yoksa ve test ediyorsak,
-        # mesafeyi hedef bbox boyutuna göre "tahmin" (mock) edebiliriz.
-        # Örn: Ne kadar büyükse o kadar yakındır (ters orantı).
-        if current_distance == 0.0:
-            # Lidar çalışmıyorsa mock veri üret
-            area = (target.bbox[2] - target.bbox[0]) * (target.bbox[3] - target.bbox[1])
-            # Basit formül: Area 10000 -> 10m, Area 50000 -> 2m
-            current_distance = max(1.0, 100000.0 / (area + 1))
+
+
 
         should_fire = self._should_fire(current_distance)
+        
+        # DEBUG: Ateşleme mantığını izle
+        # Çok sık log atmamak için sadece hedef kilitliyse atabiliriz
+        if self.locked_target_id is not None:
+             print(f"[Strategy DEBUG] Target Locked. Dist: {current_distance:.2f}m | Threshold: {self.MIN_ENGAGEMENT_DISTANCE:.2f}m | Should Fire: {should_fire}")
         
         return az_speed, el_speed, should_fire, target.id
 
@@ -56,8 +55,13 @@ class TrackingStrategy(BaseStrategy):
                     return d
         
         # 2. Yeni Hedef Seçimi: Merkeze en yakın olanı seç (En kolay kilitlenebilir)
-        frame_center_x = 320
-        frame_center_y = 240
+        if not detections:
+            return None
+
+        # Dinamik merkez hesaplama
+        frame_w, frame_h = detections[0].frame_size
+        frame_center_x = frame_w / 2
+        frame_center_y = frame_h / 2
         
         best_target = None
         min_dist_sq = float('inf')
@@ -73,8 +77,10 @@ class TrackingStrategy(BaseStrategy):
 
     def _calculate_aim(self, target: Detection) -> Tuple[float, float]:
         cx, cy = target.center
-        frame_center_x = 320
-        frame_center_y = 240
+        # Dinamik merkez hesaplama
+        frame_w, frame_h = target.frame_size
+        frame_center_x = frame_w / 2
+        frame_center_y = frame_h / 2
         
         error_x = cx - frame_center_x
         error_y = cy - frame_center_y
@@ -87,6 +93,10 @@ class TrackingStrategy(BaseStrategy):
         max_speed = 1000.0
         az_speed = max(min(az_speed, max_speed), -max_speed)
         el_speed = max(min(el_speed, max_speed), -max_speed)
+        
+        # Debug Log (Sık sık basmamak için sadece hata büyükse vs. yapılabilir ama şimdilik her adımda)
+        if abs(error_x) > 10 or abs(error_y) > 10:
+             print(f"[Tracking] Error: X={error_x}, Y={error_y} | Speed: Az={az_speed:.1f}, El={el_speed:.1f}")
         
         return az_speed, el_speed
 

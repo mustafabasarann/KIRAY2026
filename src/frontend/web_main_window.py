@@ -34,6 +34,9 @@ class WebMainWindow(QMainWindow):
         self.controller = Controller(vision_provider=self.vision_provider)
         self.vision_worker = VisionWorker(self.vision_provider)
         
+        # 1.5 Setup Controller Callbacks
+        self.controller.on_fire_callback = self._on_fire_callback
+        
         # 2. Setup UI with QWebEngineView
         self._setup_web_view()
         
@@ -49,9 +52,13 @@ class WebMainWindow(QMainWindow):
         self.telemetry_timer.timeout.connect(self._send_telemetry_to_js)
         self.telemetry_timer.start(100)
         
+
         # 6. Start camera
         try:
+            # Kullanıcı Index 1'in dahili kamera olduğunu belirtti.
+            # Index 0'ı (Diğer kamera) deniyoruz.
             self.vision_provider.start_stream(0)
+            print("[WebMainWindow] Kamera (Index 0) başlatılıyor...")
         except Exception as e:
             print(f"Kamera başlatma hatası: {e}")
         
@@ -150,3 +157,16 @@ class WebMainWindow(QMainWindow):
         self.telemetry_timer.stop()
         self.vision_worker.stop()
         event.accept()
+
+    def _on_fire_callback(self, target_id: int):
+        """Controller'dan ateşleme sinyali geldiğinde arayüze bildir"""
+        state = self.controller.get_state()
+        from ..common.types import SystemMode
+        
+        # Sadece Aşama 2 (Otonom) modda görsel bildirim gösterelim
+        if state.mode == SystemMode.ASAMA_2:
+            distance = state.distance_measure
+            print(f"[WebMainWindow] Aşama 2 Vuruşu! Hedef: {target_id}, Mesafe: {distance}m")
+            
+            js_code = f"if(window.showHitNotification) window.showHitNotification({target_id if target_id else -1}, {distance});"
+            self.web_view.page().runJavaScript(js_code)
