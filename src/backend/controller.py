@@ -8,7 +8,6 @@ from ..common.types import SystemMode, SystemState, Detection, TargetType
 
 from .strategies.tracking_strategy import TrackingStrategy
 from .strategies.scanning_strategy import ScanningStrategy
-# from ..embedded.mock_serial import MockSerial (Removed)
 
 class Controller(IController):
     def __init__(self, vision_provider=None):
@@ -37,7 +36,11 @@ class Controller(IController):
 
         # Ayarlar (Config)
         self.MAX_RANGE_M = 150.0 
-        self.CENTER_THRESHOLD = 20 
+        self.CENTER_THRESHOLD = 20
+        
+        # Manuel Kontrol Limitleri (Arduino ile uyumlu)
+        self.MAX_MANUAL_SPEED = 4000.0  # steps/s
+        self.MIN_MANUAL_SPEED = -4000.0 # steps/s
         
         # --- STRATEGIES ---
         self.strategy_tracking = TrackingStrategy()
@@ -58,13 +61,15 @@ class Controller(IController):
         target_port = None
         
         # Mac için genelde /dev/tty.usbmodem veya /dev/ttyUSB
-        possible_patterns = ["usbmodem", "usbserial", "USB"]
+        # Mac: /dev/tty.usbmodem, Linux: /dev/ttyUSB, Windows: COMx (Description has USB)
+        possible_patterns = ["usbmodem", "usbserial", "USB", "Teensy", "Arduino", "Serial"]
         
         print("Mevcut Portlar:")
         for p in ports:
             print(f" - {p.device} | {p.description}")
+            # Check both device name and description
             for pattern in possible_patterns:
-                if pattern in p.device:
+                if pattern in p.device or pattern in p.description:
                     target_port = p.device
                     break
         
@@ -135,21 +140,20 @@ class Controller(IController):
             self._locked_target_id = None
 
     def set_manual_velocity(self, az_speed: float, el_speed: float) -> None:
+        """Manuel mod hız kontrolü - hız limitleri ile
+        
+        Args:
+            az_speed: Azimuth hızı (steps/s, ±4000 arası)
+            el_speed: Elevation hızı (steps/s, ±4000 arası)
+        """
+        # Hız limitlerini uygula (Clamp to valid range)
+        az_speed = max(self.MIN_MANUAL_SPEED, min(self.MAX_MANUAL_SPEED, az_speed))
+        el_speed = max(self.MIN_MANUAL_SPEED, min(self.MAX_MANUAL_SPEED, el_speed))
+        
         self._cmd_az_speed = az_speed
         self._cmd_el_speed = el_speed
         
-        # Mock Simülasyonu için Vision'a hareketi bildir
-        if self._mode == SystemMode.ASAMA_1 and self.vision_provider and hasattr(self.vision_provider, 'apply_manual_movement'):
-             # Hız komutu varsa uygula (Sürekli güncelleme için burası sadece set eder, 
-             # ama simülasyonun akıcı olması için update döngüsünde çağırmak daha doğru olabilir.
-             # Ancak basitlik için burada her tuş basışında (veya tekrarında) çağrılması da iş görebilir mi?
-             # GUI tarafı tuşa basılı tutunca sürekli sinyal göndermiyor olabilir, bir bakalım.
-             # GUI: _update_movement_from_keys sadece olay değişince çağrılır.
-             # O yüzden burası sadece hız bilgisini set eder.
-             # Gerçek simülasyonu 'update' döngüsünde yapmalıyız. 
-             pass # Update metodunda yapacağız.
-        
-        # Serial'a iletme mantığı (Mock veya Gerçek)
+        # Serial'a iletme
         cmd = f"SPD:{az_speed:.2f},{el_speed:.2f};"
         self._send_command(cmd)
 
@@ -185,11 +189,8 @@ class Controller(IController):
 
         # --- 1. MANUEL MOD ---
         if self._mode == SystemMode.ASAMA_1:
-            # Mock Hareketi Sürekli Uygula
-            if self.vision_provider and hasattr(self.vision_provider, 'apply_manual_movement'):
-                # Hız 0 değilse hareket ettir
-                if self._cmd_az_speed != 0.0 or self._cmd_el_speed != 0.0:
-                    self.vision_provider.apply_manual_movement(self._cmd_az_speed, self._cmd_el_speed)
+            # Manuel modda kullanıcı direkt motor kontrolü yapar
+            # Hızlar zaten set_manual_velocity ile gönderildi
             pass
 
         # --- 2. TAM OTONOM (TRACKING / ASAMA 2) ---
@@ -221,23 +222,15 @@ class Controller(IController):
             self.fire()
 
     def set_tracking_min_distance(self, distance: float) -> None:
+        """Tracking stratejisi için minimum angajman mesafesini ayarla"""
         if hasattr(self, 'strategy_tracking'):
             self.strategy_tracking.MIN_ENGAGEMENT_DISTANCE = distance
             print(f"[Controller] Tracking Min Distance Set to: {distance}m")
-            
-        # Mock Test için Vision Provider'a da bildir (Görselleştirme için)
-        if self.vision_provider and hasattr(self.vision_provider, 'set_mock_threshold'):
-            self.vision_provider.set_mock_threshold(distance)
 
     def fire(self):
+        """Ateş komutu gönder"""
         if self._is_armed:
             target_id = self._locked_target_id
-            
-            # Aşama 1 (Manuel) için Hit Check
-            if self._mode == SystemMode.ASAMA_1 and self.vision_provider and hasattr(self.vision_provider, 'check_manual_hit'):
-                 hit_id = self.vision_provider.check_manual_hit()
-                 if hit_id is not None:
-                     target_id = hit_id
             
             print(f"[Controller] FIRE! Target: {target_id}")
             # API_CONTRACT.md'ye göre FIRE:1; formatı

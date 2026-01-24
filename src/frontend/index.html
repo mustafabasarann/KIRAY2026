@@ -3470,26 +3470,47 @@
                             <div class="control-tab-content" id="tabScreen">
                                 <div class="screen-controls">
                                     <div class="dpad-grid-8">
-                                        <button class="dpad-btn" data-dir="up-left"
-                                            onclick="moveDirection('up-left')">↖</button>
-                                        <button class="dpad-btn" data-dir="up" onclick="moveDirection('up')">↑</button>
-                                        <button class="dpad-btn" data-dir="up-right"
-                                            onclick="moveDirection('up-right')">↗</button>
-                                        <button class="dpad-btn" data-dir="left"
-                                            onclick="moveDirection('left')">←</button>
+                                        <!-- Note: Using mousedown/mouseup for continuous movement -->
+                                        <button class="dpad-btn" data-dir="up-left" onmousedown="startMoving(-0.7, 1.0)"
+                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">↖</button>
+                                        <button class="dpad-btn" data-dir="up" onmousedown="startMoving(0.0, 1.0)"
+                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">↑</button>
+                                        <button class="dpad-btn" data-dir="up-right" onmousedown="startMoving(0.7, 1.0)"
+                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">↗</button>
+                                        <button class="dpad-btn" data-dir="left" onmousedown="startMoving(-1.0, 0.0)"
+                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">←</button>
                                         <div class="dpad-center"></div>
-                                        <button class="dpad-btn" data-dir="right"
-                                            onclick="moveDirection('right')">→</button>
+                                        <button class="dpad-btn" data-dir="right" onmousedown="startMoving(1.0, 0.0)"
+                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">→</button>
                                         <button class="dpad-btn" data-dir="down-left"
-                                            onclick="moveDirection('down-left')">↙</button>
-                                        <button class="dpad-btn" data-dir="down"
-                                            onclick="moveDirection('down')">↓</button>
+                                            onmousedown="startMoving(-0.7, -1.0)" onmouseup="stopMoving()"
+                                            onmouseleave="stopMoving()">↙</button>
+                                        <button class="dpad-btn" data-dir="down" onmousedown="startMoving(0.0, -1.0)"
+                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">↓</button>
                                         <button class="dpad-btn" data-dir="down-right"
-                                            onclick="moveDirection('down-right')">↘</button>
+                                            onmousedown="startMoving(0.7, -1.0)" onmouseup="stopMoving()"
+                                            onmouseleave="stopMoving()">↘</button>
                                     </div>
-                                    <button class="fire-btn-circle" onclick="fireWeapon()">ATEŞ</button>
+                                    <button class="fire-btn-circle" onclick="fireWeaponWithBackend()">ATEŞ</button>
                                 </div>
                             </div>
+
+                            <script>
+                                function startMoving(az, el) {
+                                    if (!checkSystemRunning()) return;
+                                    const MOVEMENT_SPEED_SCALE = 1000.0;
+                                    if (window.backend && typeof window.backend.move_manual === 'function') {
+                                        window.backend.move_manual(az * MOVEMENT_SPEED_SCALE, el * MOVEMENT_SPEED_SCALE);
+                                    }
+                                }
+
+                                function stopMoving() {
+                                    // if (!checkSystemRunning()) return; // Always allow stop
+                                    if (window.backend && typeof window.backend.move_manual === 'function') {
+                                        window.backend.move_manual(0.0, 0.0);
+                                    }
+                                }
+                            </script>
 
                             <!-- Tab Content: Joystick/PS5 -->
                             <div class="control-tab-content" id="tabJoystick">
@@ -3982,55 +4003,110 @@
         }
 
         // ============================================
-        // KEYBOARD CONTROLS FOR AŞAMA 1
+        // CONTINUOUS MOVEMENT - KEY HOLD SUPPORT (AŞAMA 1)
         // ============================================
+        let pressedKeys = new Set();
+        let movementLoopRunning = false;
+        const MOVEMENT_SPEED = 500; // steps/s hız
+
+        function startMovementLoop() {
+            if (movementLoopRunning) return;
+            movementLoopRunning = true;
+
+            function loop() {
+                if (pressedKeys.size === 0) {
+                    movementLoopRunning = false;
+                    // Hareketi durdur
+                    if (window.backend && typeof window.backend.move_manual === 'function') {
+                        window.backend.move_manual(0.0, 0.0);
+                    }
+                    return;
+                }
+
+                let azSpeed = 0.0;
+                let elSpeed = 0.0;
+
+                // Tuşlara göre hız hesapla (TERS YÖN)
+                if (pressedKeys.has('ArrowUp')) elSpeed -= 1.0;    // YUKARIDA TERS
+                if (pressedKeys.has('ArrowDown')) elSpeed += 1.0;  // AŞAĞIDA TERS
+                if (pressedKeys.has('ArrowLeft')) azSpeed -= 1.0;
+                if (pressedKeys.has('ArrowRight')) azSpeed += 1.0;
+
+                // Normalize diagonal movement
+                if (azSpeed !== 0 && elSpeed !== 0) {
+                    azSpeed *= 0.707; // 1/√2
+                    elSpeed *= 0.707;
+                }
+
+                // Scale to motor speed
+                azSpeed *= MOVEMENT_SPEED;
+                elSpeed *= MOVEMENT_SPEED;
+
+                // Send to backend
+                if (window.backend && typeof window.backend.move_manual === 'function') {
+                    window.backend.move_manual(azSpeed, elSpeed);
+                }
+
+                requestAnimationFrame(loop);
+            }
+
+            loop();
+        }
+
+        // Keyboard event listeners for continuous movement
         document.addEventListener('keydown', function (e) {
             if (!systemRunning) return;
-            if (stages[currentStageIndex] !== 'A1') return; // Sadece Aşama 1'de çalış
+            if (stages[currentStageIndex] !== 'A1') return;
 
+            const validKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+            if (!validKeys.includes(e.key)) {
+                // Fire with Space
+                if (e.key === ' ' || e.code === 'Space') {
+                    e.preventDefault();
+                    const fireBtn = document.getElementById('keyboardFireBtn');
+                    if (fireBtn) fireBtn.classList.add('active');
+                    fireWeapon();
+                }
+                return;
+            }
+
+            e.preventDefault();
+
+            // Visual feedback
             const keyMap = {
                 'ArrowUp': 'keyUp',
                 'ArrowDown': 'keyDown',
                 'ArrowLeft': 'keyLeft',
                 'ArrowRight': 'keyRight'
             };
+            const keyBtn = document.getElementById(keyMap[e.key]);
+            if (keyBtn) keyBtn.classList.add('active');
 
-            // Visual feedback for key press
-            if (keyMap[e.key]) {
-                const keyBtn = document.getElementById(keyMap[e.key]);
-                if (keyBtn) keyBtn.classList.add('active');
-
-                // Movement
-                if (e.key === 'ArrowUp') moveDirection('up');
-                if (e.key === 'ArrowDown') moveDirection('down');
-                if (e.key === 'ArrowLeft') moveDirection('left');
-                if (e.key === 'ArrowRight') moveDirection('right');
-
-                e.preventDefault();
-            }
-
-            // Fire with Space
-            if (e.key === ' ' || e.code === 'Space') {
-                e.preventDefault();
-                const fireBtn = document.getElementById('keyboardFireBtn');
-                if (fireBtn) fireBtn.classList.add('active');
-                fireWeapon();
+            // Add to pressed keys (prevent repeat)
+            if (!pressedKeys.has(e.key)) {
+                pressedKeys.add(e.key);
+                startMovementLoop();
             }
         });
 
         document.addEventListener('keyup', function (e) {
-            const keyMap = {
-                'ArrowUp': 'keyUp',
-                'ArrowDown': 'keyDown',
-                'ArrowLeft': 'keyLeft',
-                'ArrowRight': 'keyRight'
-            };
-
-            if (keyMap[e.key]) {
+            const validKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+            if (validKeys.includes(e.key)) {
+                // Remove visual feedback
+                const keyMap = {
+                    'ArrowUp': 'keyUp',
+                    'ArrowDown': 'keyDown',
+                    'ArrowLeft': 'keyLeft',
+                    'ArrowRight': 'keyRight'
+                };
                 const keyBtn = document.getElementById(keyMap[e.key]);
                 if (keyBtn) keyBtn.classList.remove('active');
+
+                // Remove from pressed keys
+                pressedKeys.delete(e.key);
             }
 
+            // Fire button release
             if (e.key === ' ' || e.code === 'Space') {
                 const fireBtn = document.getElementById('keyboardFireBtn');
                 if (fireBtn) fireBtn.classList.remove('active');
@@ -4549,26 +4625,7 @@
             }
         }
 
-        // Keyboard controls
-        document.addEventListener('keydown', function (e) {
-            switch (e.key) {
-                case ' ':
-                    e.preventDefault();
-                    fire();
-                    break;
-                case 'Tab':
-                    e.preventDefault();
-                    nextTarget();
-                    break;
-                case 'm':
-                case 'M':
-                    toggleMode(document.querySelector('.mode-toggle'));
-                    break;
-                case 'Escape':
-                    toggleSystem();
-                    break;
-            }
-        });
+
 
         // Simulate moving targets
         function animateTargets() {
@@ -4801,14 +4858,14 @@
             let elSpeed = 0;
 
             switch (dir) {
-                case 'up': elSpeed = 1.0; break;
-                case 'down': elSpeed = -1.0; break;
+                case 'up': elSpeed = -1.0; break;         // TERS ÇEVRİLDİ
+                case 'down': elSpeed = 1.0; break;        // TERS ÇEVRİLDİ
                 case 'left': azSpeed = -1.0; break;
                 case 'right': azSpeed = 1.0; break;
-                case 'up-left': azSpeed = -0.7; elSpeed = 0.7; break;
-                case 'up-right': azSpeed = 0.7; elSpeed = 0.7; break;
-                case 'down-left': azSpeed = -0.7; elSpeed = -0.7; break;
-                case 'down-right': azSpeed = 0.7; elSpeed = -0.7; break;
+                case 'up-left': azSpeed = -0.7; elSpeed = -0.7; break;  // TERS
+                case 'up-right': azSpeed = 0.7; elSpeed = -0.7; break;   // TERS
+                case 'down-left': azSpeed = -0.7; elSpeed = 0.7; break;  // TERS
+                case 'down-right': azSpeed = 0.7; elSpeed = 0.7; break;  // TERS
             }
 
             // Send to backend
@@ -4942,6 +4999,34 @@
             } else {
                 toggleMode(button);
             }
+        }
+
+        // --- ADDED MISSING BINDINGS ---
+        function selectTargetWithBackend(targetId) {
+            if (window.backend && typeof window.backend.select_target === 'function') {
+                window.backend.select_target(targetId);
+            }
+            // UI visual selection logic if exists
+            // selectTarget(targetId); // Assuming UI logic handles this or waits for backend confirmation
+        }
+
+        function fireWeaponWithBackend() {
+            // Call the existing fireWeapon which is already patched to call backend
+            fireWeapon();
+        }
+
+        function armSystemWithBackend() {
+            if (window.backend && typeof window.backend.arm === 'function') {
+                window.backend.arm();
+            }
+            armSystem(); // update UI
+        }
+
+        function disarmSystemWithBackend() {
+            if (window.backend && typeof window.backend.disarm === 'function') {
+                window.backend.disarm();
+            }
+            disarmSystem(); // update UI
         }
 
         // Overwrite movement functions to use backend

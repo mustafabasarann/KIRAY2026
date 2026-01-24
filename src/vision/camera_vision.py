@@ -88,43 +88,12 @@ class CameraVisionProvider(IVisionProvider):
         except:
             return 'cpu'
         
-
-
-    def set_mock_threshold(self, value: float):
-        # Threshold, modelin güven skoru (conf) için kullanılabilir
-        if self.model:
-            self.model.conf = value
-        
     def set_system_mode(self, mode):
         """Sistem modunu günceller"""
         if hasattr(mode, 'value'):
             self.current_mode = str(mode.value)
         else:
             self.current_mode = str(mode)
-
-    def apply_manual_movement(self, az_speed: float, el_speed: float):
-        pass
-
-    def check_manual_hit(self) -> Optional[int]:
-        """Manuel modda merkeze yakın hedef var mı kontrol eder, varsa ID döner"""
-        if self.last_frame is None or self.model is None:
-            return None
-        
-        detections = self.get_detections()
-        if not detections:
-            return None
-        
-        # Frame merkezi (varsayılan 640x480)
-        frame_center_x, frame_center_y = 320, 240
-        threshold = 50  # Merkeze 50 piksel yakınsa "vurulabilir"
-        
-        for det in detections:
-            cx, cy = det.center
-            dist = ((cx - frame_center_x)**2 + (cy - frame_center_y)**2)**0.5
-            if dist < threshold:
-                return det.id
-        
-        return None
 
     def start_stream(self, source: int = 0) -> None:
         """Kamera akışını başlatır."""
