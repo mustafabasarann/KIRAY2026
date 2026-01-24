@@ -3149,16 +3149,25 @@
 
             <div class="header-center">
                 <div class="phase-info">
-                    <span class="info-label">Aşama</span>
-                    <span class="info-value interactive" id="stageValue" onclick="cycleStage()">A1</span>
+                    <span class="info-label">AŞAMA</span>
+                    <span class="info-value" id="stageValue" onclick="cycleStage()">A1</span>
                 </div>
+
+                <!-- MESAFE SENSÖRÜ GÖSTERGESİ - BÜYÜK VE BELİRGİN -->
+                <div class="phase-info"
+                    style="border: 2px solid var(--neon-green); background: rgba(57, 255, 20, 0.1);">
+                    <span class="info-label">MESAFE SENSÖRÜ</span>
+                    <span class="info-value" id="headerDistance"
+                        style="font-size: 32px; color: var(--neon-green); text-shadow: 0 0 10px var(--neon-green);">-</span>
+                </div>
+
                 <div class="round-info">
-                    <span class="info-label">Tur</span>
-                    <span class="info-value interactive" id="roundValue" onclick="cycleRound()">1</span>
+                    <span class="info-label">TUR</span>
+                    <span class="info-value" id="roundValue" onclick="cycleRound()">1</span>
                 </div>
                 <div class="score-info">
-                    <span class="info-label">Puan</span>
-                    <span class="info-value score" id="scoreValue">0</span>
+                    <span class="info-label">SKOR</span>
+                    <span class="info-value" id="scoreValue">0</span>
                 </div>
             </div>
 
@@ -4425,7 +4434,28 @@
         // HUD Güncelleme Fonksiyonları (Backend'den veri geldiğinde kullanılacak)
         function updateHUD(data) {
             if (data.distance !== undefined) {
-                document.getElementById('hudDistance').textContent = data.distance + 'm';
+                // HC-SR04 sensörü -1.0 döndürebilir (menzil dışı)
+                const distValue = parseFloat(data.distance);
+                let displayText = '';
+
+                if (distValue < 0) {
+                    displayText = 'MENZIL DIŞI';
+                    document.getElementById('hudDistance').textContent = 'Menzil Dışı';
+                    document.getElementById('headerDistance').textContent = displayText;
+                    document.getElementById('headerDistance').style.color = 'var(--color-critical)';
+                } else {
+                    displayText = distValue.toFixed(2) + ' m';
+                    document.getElementById('hudDistance').textContent = distValue.toFixed(1) + 'm';
+                    document.getElementById('headerDistance').textContent = displayText;
+                    // Renk kodlama: Yakın = Kırmızı, Orta = Sarı, Uzak = Yeşil
+                    if (distValue < 0.5) {
+                        document.getElementById('headerDistance').style.color = 'var(--color-critical)';
+                    } else if (distValue < 1.0) {
+                        document.getElementById('headerDistance').style.color = 'var(--color-warning)';
+                    } else {
+                        document.getElementById('headerDistance').style.color = 'var(--neon-green)';
+                    }
+                }
             }
             if (data.target !== undefined) {
                 document.getElementById('hudTarget').textContent = data.target;
