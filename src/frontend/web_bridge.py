@@ -1,0 +1,118 @@
+"""
+QWebChannel Bridge - JavaScript ile Python Controller arasındaki köprü
+KIRAY2026 HTML Frontend ile son2 Backend entegrasyonu için.
+"""
+
+from PySide6.QtCore import QObject, Slot, Signal
+from ..backend.controller import Controller
+from ..common.types import SystemMode
+
+
+class WebBridge(QObject):
+    """
+    JavaScript tarafından çağrılabilecek metodları içeren bridge sınıfı.
+    QWebChannel aracılığıyla HTML frontend ile iletişim kurar.
+    """
+    
+    # Signals to send data to JavaScript
+    telemetry_updated = Signal(float, float, float)  # az, el, dist
+    log_message = Signal(str, str)  # message, type
+    
+    def __init__(self, controller: Controller, parent=None):
+        super().__init__(parent)
+        self.controller = controller
+        self._system_running = False
+    
+    @Slot(bool)
+    def toggle_system(self, state: bool):
+        """Sistemi başlat/durdur"""
+        self._system_running = state
+        if state:
+            # Default olarak ASAMA_1 ile başla
+            self.controller.set_mode(SystemMode.ASAMA_1)
+            print("[WebBridge] Sistem BAŞLATILDI")
+        else:
+            self.controller.set_mode(SystemMode.IDLE)
+            print("[WebBridge] Sistem DURDURULDU")
+    
+    @Slot(str)
+    def set_mode(self, mode: str):
+        """Mod değiştir - MANUAL/AUTONOMOUS veya ASAMA_1/ASAMA_2/ASAMA_3"""
+        mode_upper = mode.upper()
+        
+        if mode_upper in ('MANUAL', 'ASAMA_1', 'A1'):
+            self.controller.set_mode(SystemMode.ASAMA_1)
+        elif mode_upper in ('AUTONOMOUS', 'ASAMA_2', 'A2', 'TRACKING'):
+            self.controller.set_mode(SystemMode.ASAMA_2)
+        elif mode_upper in ('ASAMA_3', 'A3', 'SCANNING'):
+            self.controller.set_mode(SystemMode.ASAMA_3)
+        elif mode_upper == 'IDLE':
+            self.controller.set_mode(SystemMode.IDLE)
+        
+        print(f"[WebBridge] Mod değiştirildi: {mode}")
+    
+    @Slot(float, float)
+    def move_manual(self, az_speed: float, el_speed: float):
+        """Manuel hareket komutu gönder"""
+        if self.controller.get_state().mode == SystemMode.ASAMA_1:
+            self.controller.set_manual_velocity(az_speed, el_speed)
+    
+    @Slot()
+    def stop_manual_move(self):
+        """Manuel hareketi durdur"""
+        self.controller.set_manual_velocity(0.0, 0.0)
+    
+    @Slot()
+    def fire(self):
+        """Ateş komutu gönder"""
+        self.controller.fire()
+        print("[WebBridge] ATEŞ!")
+    
+    @Slot(str)
+    def set_stage(self, stage: str):
+        """Aşama değiştir - A1, A2, A3"""
+        stage_upper = stage.upper()
+        if stage_upper in ('A1', 'ASAMA_1', '1'):
+            self.controller.set_mode(SystemMode.ASAMA_1)
+        elif stage_upper in ('A2', 'ASAMA_2', '2'):
+            self.controller.set_mode(SystemMode.ASAMA_2)
+        elif stage_upper in ('A3', 'ASAMA_3', '3'):
+            self.controller.set_mode(SystemMode.ASAMA_3)
+        print(f"[WebBridge] Aşama değiştirildi: {stage}")
+    
+    @Slot(int)
+    def select_target(self, target_id: int):
+        """Hedef seç"""
+        self.controller.select_target(target_id)
+        print(f"[WebBridge] Hedef seçildi: {target_id}")
+    
+    @Slot()
+    def arm(self):
+        """Sistemi arm et"""
+        self.controller._is_armed = True
+        print("[WebBridge] Sistem ARMED")
+    
+    @Slot()
+    def disarm(self):
+        """Sistemi disarm et"""
+        self.controller._is_armed = False
+        print("[WebBridge] Sistem DISARMED")
+    
+    @Slot(float)
+    def set_min_fire_distance(self, distance: float):
+        """Minimum ateş mesafesini ayarla"""
+        self.controller.set_tracking_min_distance(distance)
+        print(f"[WebBridge] Min ateş mesafesi: {distance}m")
+    
+    def get_current_state(self) -> dict:
+        """Mevcut sistem durumunu döndür"""
+        state = self.controller.get_state()
+        return {
+            'mode': state.mode.value,
+            'azimuth': state.current_azimuth,
+            'elevation': state.current_elevation,
+            'distance': state.distance_measure,
+            'locked_target': state.locked_target_id,
+            'is_armed': state.is_armed,
+            'fps': state.fps
+        }
