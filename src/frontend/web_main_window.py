@@ -128,11 +128,23 @@ class WebMainWindow(QMainWindow):
         if detections:
             detection_data = []
             for det in detections[:10]:  # Max 10 detection
+                # Normalize BBox (0.0 - 1.0) -> Frontend için çözünürlük bağımsız hale getir
+                frame_w, frame_h = det.frame_size
+                if frame_w > 0 and frame_h > 0:
+                    norm_bbox = (
+                        det.bbox[0] / frame_w,
+                        det.bbox[1] / frame_h,
+                        det.bbox[2] / frame_w,
+                        det.bbox[3] / frame_h
+                    )
+                else:
+                    norm_bbox = (0, 0, 0, 0)
+
                 detection_data.append({
                     'id': det.id,
                     'class_name': det.class_name.value,
                     'confidence': det.confidence,
-                    'bbox': det.bbox,
+                    'bbox': norm_bbox, # Normalized sent
                     'distance': det.distance or 0
                 })
             

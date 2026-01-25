@@ -11,73 +11,67 @@ class TrackingStrategy(BaseStrategy):
     def __init__(self):
         self.locked_target_id: Optional[int] = None
         self.MIN_ENGAGEMENT_DISTANCE = 5.0 # Varsayılan, kod içinden değiştirilebilir
+        self.DEADZONE_PX = 40 # Piksel cinsinden olu bolge (Titreme onleyici)
+        
+        # PID Constants (Default)
+        self.kp_x = 1.0; self.ki_x = 0.05; self.kd_x = 0.1
+        self.kp_y = 1.0; self.ki_y = 0.05; self.kd_y = 0.1
+        
+        # PID State
+        self.prev_error_x = 0
+        self.prev_error_y = 0
+        self.integral_x = 0
+        self.integral_y = 0
+
+    def set_pid_params(self, az_kp, az_ki, az_kd, el_kp, el_ki, el_kd):
+        self.kp_x = az_kp; self.ki_x = az_ki; self.kd_x = az_kd
+        self.kp_y = el_kp; self.ki_y = el_ki; self.kd_y = el_kd
+        
+        # Reset integral on parameter change/tuning
+        self.integral_x = 0
+        self.integral_y = 0
+        print(f"[Strategy] PID Params Updated: Az(P={az_kp}, I={az_ki}, D={az_kd}) El(P={el_kp}, I={el_ki}, D={el_kd})")
 
     def process(self, detections: List[Detection], state: SystemState) -> Tuple[float, float, bool, int]:
         if not detections:
             self.locked_target_id = None
+            self.integral_x = 0
+            self.integral_y = 0
             return 0.0, 0.0, False, None
             
         target = self._select_target(detections)
-        
         if not target:
              self.locked_target_id = None
              return 0.0, 0.0, False, None
 
-        # Kilitlenen hedefi güncelle
         self.locked_target_id = target.id
-        
-        # Hedefleme (Aiming)
         az_speed, el_speed = self._calculate_aim(target)
-        
-        # Ateşleme Kararı (Firing Logic)
-        # Mocking için: state.distance_measure yerine testi kolaylaştırmak için sabit bir değer de kullanabiliriz
-        # ama şimdilik sistemden geleni kullanıyoruz. Testlerde elle state.distance_measure 
-        # set edilebilmeli veya buradan override edilmeli.
-        current_distance = state.distance_measure
-        
-
-
-
-        should_fire = self._should_fire(current_distance)
-        
-        # DEBUG: Ateşleme mantığını izle
-        # Çok sık log atmamak için sadece hedef kilitliyse atabiliriz
-        if self.locked_target_id is not None:
-             print(f"[Strategy DEBUG] Target Locked. Dist: {current_distance:.2f}m | Threshold: {self.MIN_ENGAGEMENT_DISTANCE:.2f}m | Should Fire: {should_fire}")
+        should_fire = self._should_fire(state.distance_measure)
         
         return az_speed, el_speed, should_fire, target.id
 
     def _select_target(self, detections: List[Detection]) -> Optional[Detection]:
-        # 1. Sticky Logic: Eski hedef hala görünürde mi?
         if self.locked_target_id is not None:
             for d in detections:
                 if d.id == self.locked_target_id:
                     return d
-        
-        # 2. Yeni Hedef Seçimi: Merkeze en yakın olanı seç (En kolay kilitlenebilir)
         if not detections:
             return None
-
-        # Dinamik merkez hesaplama
         frame_w, frame_h = detections[0].frame_size
         frame_center_x = frame_w / 2
         frame_center_y = frame_h / 2
-        
         best_target = None
         min_dist_sq = float('inf')
-        
         for d in detections:
             cx, cy = d.center
             dist_sq = (cx - frame_center_x)**2 + (cy - frame_center_y)**2
             if dist_sq < min_dist_sq:
                 min_dist_sq = dist_sq
                 best_target = d
-                
         return best_target
 
     def _calculate_aim(self, target: Detection) -> Tuple[float, float]:
         cx, cy = target.center
-        # Dinamik merkez hesaplama
         frame_w, frame_h = target.frame_size
         frame_center_x = frame_w / 2
         frame_center_y = frame_h / 2
@@ -85,18 +79,48 @@ class TrackingStrategy(BaseStrategy):
         error_x = cx - frame_center_x
         error_y = cy - frame_center_y
         
-        kp = 2.0
-        az_speed = error_x * kp
-        el_speed = -error_y * kp
+        # Deadzone
+        if abs(error_x) < self.DEADZONE_PX:
+            error_x = 0
+            self.integral_x = 0
+        if abs(error_y) < self.DEADZONE_PX:
+            error_y = 0
+            self.integral_y = 0
+        
+        # PID Calculation
+        # P Term (Separate gains)
+        p_x = error_x * self.kp_x
+        p_y = error_y * self.kp_y
+        
+        # I Term
+        self.integral_x += error_x
+        self.integral_y += error_y
+        max_integral = 1000
+        self.integral_x = max(min(self.integral_x, max_integral), -max_integral)
+        self.integral_y = max(min(self.integral_y, max_integral), -max_integral)
+        
+        i_x = self.integral_x * self.ki_x
+        i_y = self.integral_y * self.ki_y
+        
+        # D Term
+        d_x = (error_x - self.prev_error_x) * self.kd_x
+        d_y = (error_y - self.prev_error_y) * self.kd_y
+        
+        self.prev_error_x = error_x
+        self.prev_error_y = error_y
+        
+        # Total Output
+        az_speed = p_x + i_x + d_x
+        el_speed = -(p_y + i_y + d_y)
         
         # Saturasyon
-        max_speed = 1000.0
+        max_speed = 4000.0 
         az_speed = max(min(az_speed, max_speed), -max_speed)
         el_speed = max(min(el_speed, max_speed), -max_speed)
         
-        # Debug Log (Sık sık basmamak için sadece hata büyükse vs. yapılabilir ama şimdilik her adımda)
+        # Debug Log (Detaylı PID İzleme)
         if abs(error_x) > 10 or abs(error_y) > 10:
-             print(f"[Tracking] Error: X={error_x}, Y={error_y} | Speed: Az={az_speed:.1f}, El={el_speed:.1f}")
+             print(f"[Tracking] Err: X={error_x:.1f}, Y={error_y:.1f} | PID_X: P={p_x:.1f} I={i_x:.1f} D={d_x:.1f} -> {az_speed:.1f}")
         
         return az_speed, el_speed
 

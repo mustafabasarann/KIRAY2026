@@ -38,9 +38,16 @@ class Controller(IController):
         self.MAX_RANGE_M = 150.0 
         self.CENTER_THRESHOLD = 20
         
+        # PID Ayarları (Frontend'den güncellenebilir)
+        self.pid_settings = {
+            'azimuth': {'kp': 1.0, 'ki': 0.05, 'kd': 0.1, 'maxSpeed': 90},
+            'elevation': {'kp': 1.2, 'ki': 0.03, 'kd': 0.08, 'maxSpeed': 60},
+            'general': {'deadzone': 0.5, 'smoothing': 0.3, 'accelLimit': 50, 'brakeForce': 0.8}
+        }
+        
         # Manuel Kontrol Limitleri (Arduino ile uyumlu)
-        self.MAX_MANUAL_SPEED = 4000.0  # steps/s
-        self.MIN_MANUAL_SPEED = -4000.0 # steps/s
+        self.MAX_MANUAL_SPEED = 6000.0  # steps/s (%75)
+        self.MIN_MANUAL_SPEED = -6000.0 # steps/s (%75)
         
         # --- STRATEGIES ---
         self.strategy_tracking = TrackingStrategy()
@@ -256,6 +263,53 @@ class Controller(IController):
         if hasattr(self, 'strategy_tracking'):
             self.strategy_tracking.MIN_ENGAGEMENT_DISTANCE = distance
             print(f"[Controller] Tracking Min Distance Set to: {distance}m")
+
+    def set_pid_settings(self, settings: dict) -> None:
+        """PID motor ayarlarını güncelle ve Arduino'ya gönder
+        
+        Args:
+            settings: {
+                'azimuth': {'kp': float, 'ki': float, 'kd': float, 'maxSpeed': int},
+                'elevation': {'kp': float, 'ki': float, 'kd': float, 'maxSpeed': int},
+                'general': {'deadzone': float, 'smoothing': float, 'accelLimit': float, 'brakeForce': float}
+            }
+        """
+        # Ayarları sakla
+        self.pid_settings = settings
+        
+        # Azimut PID değerlerini al
+        az_kp = settings.get('azimuth', {}).get('kp', 1.0)
+        az_ki = settings.get('azimuth', {}).get('ki', 0.05)
+        az_kd = settings.get('azimuth', {}).get('kd', 0.1)
+        az_max = settings.get('azimuth', {}).get('maxSpeed', 90)
+        
+        # Elevasyon PID değerlerini al
+        el_kp = settings.get('elevation', {}).get('kp', 1.2)
+        el_ki = settings.get('elevation', {}).get('ki', 0.03)
+        el_kd = settings.get('elevation', {}).get('kd', 0.08)
+        el_max = settings.get('elevation', {}).get('maxSpeed', 60)
+        
+        # Genel ayarlar
+        deadzone = settings.get('general', {}).get('deadzone', 0.5)
+        smoothing = settings.get('general', {}).get('smoothing', 0.3)
+        accel = settings.get('general', {}).get('accelLimit', 50)
+        brake = settings.get('general', {}).get('brakeForce', 0.8)
+        
+        # Arduino'ya PID değerlerini gönder
+        # Format: PID:az_kp,az_ki,az_kd,el_kp,el_ki,el_kd;
+        pid_cmd = f"PID:{az_kp:.2f},{az_ki:.3f},{az_kd:.2f},{el_kp:.2f},{el_ki:.3f},{el_kd:.2f};"
+        self._send_command(pid_cmd)
+        
+        # Motor ayarlarını gönder
+        # Format: MTR:az_max,el_max,deadzone,smoothing,accel,brake;
+        motor_cmd = f"MTR:{az_max},{el_max},{deadzone:.2f},{smoothing:.2f},{accel:.1f},{brake:.2f};"
+        self._send_command(motor_cmd)
+        
+        # Tracking Stratejisine PID değerlerini ilet (ÖNEMLİ: Hesaplamada kullanılması için)
+        if hasattr(self, 'strategy_tracking'):
+            self.strategy_tracking.set_pid_params(az_kp, az_ki, az_kd, el_kp, el_ki, el_kd)
+        
+        print(f"[Controller] PID Ayarları Güncellendi: Az(Kp:{az_kp}, Ki:{az_ki}, Kd:{az_kd}) El(Kp:{el_kp}, Ki:{el_ki}, Kd:{el_kd})")
 
     def fire(self):
         """Ateş komutu gönder"""
