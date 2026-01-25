@@ -7,6 +7,17 @@ sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
 
 from src.frontend.web_main_window import WebMainWindow
 
+# Global Exception Handler
+def exception_hook(exctype, value, traceback):x
+    print("CRITICAL ERROR: Uncaught Exception!")
+    print(f"Type: {exctype}")
+    print(f"Value: {value}")
+    import traceback as tb
+    tb.print_tb(traceback)
+    sys.__excepthook__(exctype, value, traceback)
+
+sys.excepthook = exception_hook
+
 def main():
     app = QApplication(sys.argv)
     

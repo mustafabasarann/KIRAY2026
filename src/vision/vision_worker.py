@@ -26,10 +26,12 @@ class VisionWorker(QThread):
         # Not: macOS'ta kamera izin penceresi background thread'den çıkınca OpenCV hata verebiliyor.
         # Bu yüzden start_stream tercihen ana thread'de çağrılmalı. Yine de burada güvenli şekilde deneriz.
         try:
-            try:
-                self.vision_provider.start_stream()
-            except Exception as e:
-                print(f"[VisionWorker] start_stream failed: {e}")
+            # MAIN THREAD already started the stream (with correct index).
+            # Do not restart it here, or it resets to default index (0).
+            # try:
+            #     self.vision_provider.start_stream()
+            # except Exception as e:
+            #     print(f"[VisionWorker] start_stream failed: {e}")
 
             while self._running:
                 try:
@@ -63,7 +65,11 @@ class VisionWorker(QThread):
                 self.msleep(33) # ~30 FPS (33ms = 30 FPS)
 
         finally:
-            print("[VisionWorker] Thread Exiting.")
+            print(f"[VisionWorker] Thread Exiting. Running Flag: {self._running}")
+            if not self._running:
+                print("[VisionWorker] Normal shutdown requested.")
+            else:
+                print("[VisionWorker] Unexpected exit! (Possibly uncaught exception or external kill)")
 
     def stop(self):
         self._running = False

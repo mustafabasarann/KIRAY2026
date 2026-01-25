@@ -104,6 +104,17 @@ class WebBridge(QObject):
         self.controller.set_tracking_min_distance(distance)
         print(f"[WebBridge] Min ateş mesafesi: {distance}m")
     
+    @Slot(str)
+    def set_pid_settings(self, settings_json: str):
+        """PID motor ayarlarını güncelle - JSON formatında"""
+        import json
+        try:
+            settings = json.loads(settings_json)
+            self.controller.set_pid_settings(settings)
+            print(f"[WebBridge] PID ayarları güncellendi: Az(Kp:{settings['azimuth']['kp']}) El(Kp:{settings['elevation']['kp']})")
+        except Exception as e:
+            print(f"[WebBridge] PID ayarları parse hatası: {e}")
+    
     def get_current_state(self) -> dict:
         """Mevcut sistem durumunu döndür"""
         state = self.controller.get_state()

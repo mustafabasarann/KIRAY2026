@@ -29,6 +29,7 @@ class Detection:
     bbox: Tuple[int, int, int, int] # (x1, y1, x2, y2)
     center: Tuple[int, int] # (cx, cy)
     timestamp: float        # Time of capture
+    frame_size: Tuple[int, int] = (640, 480) # (width, height) used for centering
     distance: Optional[float] = None # Mock/Lidar distance (Optional)
 
 @dataclass

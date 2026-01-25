@@ -152,7 +152,9 @@ class CameraVisionProvider(IVisionProvider):
                     tracker="bytetrack.yaml",  # Hafif ve hızlı tracker
                     imgsz=self._imgsz,  # 640x640 (YOLOv8 optimal)
                     device=self._device,  # Otomatik tespit edilen cihaz
+
                     half=False,  # FP16 (MPS'de bazen sorun çıkarabilir, gerekirse True yap)
+                    conf=0.15,   # Düşük eşik (Test için)
                 )
             else:
                 results = self.model(
@@ -161,7 +163,21 @@ class CameraVisionProvider(IVisionProvider):
                     imgsz=self._imgsz,
                     device=self._device,
                     half=False,
+                    conf=0.15,
                 )
+            
+
+            # Debug: Kaç nesne bulundu?
+            if len(results) > 0 and len(results[0].boxes) > 0:
+                 print(f"[Vision DEBUG] Raw Detections Found: {len(results[0].boxes)}")
+                 for i, box in enumerate(results[0].boxes):
+                     print(f"  - Box {i}: Conf={float(box.conf[0]):.4f}, Cls={int(box.cls[0])}")
+            else:
+                 # Çok sık spam yapmaması için her 30 framede bir basabiliriz veya şimdilik her frame basalım debug için
+                 # print("[Vision DEBUG] No detections.")
+                 pass
+
+            #    print(f"[Vision] Tespit Sayısı: {len(results[0].boxes)}")
             
             for result in results:
                 for box in result.boxes:
@@ -189,6 +205,9 @@ class CameraVisionProvider(IVisionProvider):
                     except Exception:
                         tracking_id = -1
                     
+                    # Frame boyutlarını al
+                    height, width = self.last_frame.shape[:2]
+
                     # Detection nesnesi oluştur (doğru format)
                     det = Detection(
                         id=tracking_id,
@@ -197,6 +216,7 @@ class CameraVisionProvider(IVisionProvider):
                         bbox=(x1, y1, x2, y2),
                         center=(cx, cy),
                         timestamp=time.time(),
+                        frame_size=(width, height),
                         distance=None  # Lidar'dan gelecek
                     )
                     detections_list.append(det)

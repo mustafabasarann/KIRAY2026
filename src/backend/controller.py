@@ -38,14 +38,26 @@ class Controller(IController):
         self.MAX_RANGE_M = 150.0 
         self.CENTER_THRESHOLD = 20
         
+        # PID Ayarları (Frontend'den güncellenebilir)
+        self.pid_settings = {
+            'azimuth': {'kp': 1.0, 'ki': 0.05, 'kd': 0.1, 'maxSpeed': 90},
+            'elevation': {'kp': 1.2, 'ki': 0.03, 'kd': 0.08, 'maxSpeed': 60},
+            'general': {'deadzone': 0.5, 'smoothing': 0.3, 'accelLimit': 50, 'brakeForce': 0.8}
+        }
+        
         # Manuel Kontrol Limitleri (Arduino ile uyumlu)
-        self.MAX_MANUAL_SPEED = 4000.0  # steps/s
-        self.MIN_MANUAL_SPEED = -4000.0 # steps/s
+        self.MAX_MANUAL_SPEED = 6000.0  # steps/s (%75)
+        self.MIN_MANUAL_SPEED = -6000.0 # steps/s (%75)
         
         # --- STRATEGIES ---
         self.strategy_tracking = TrackingStrategy()
         self.strategy_scanning = ScanningStrategy()
 
+        # --- SERIAL CONNECTION CONFIG ---
+        # Eğer manuel port belirtilirse otomatik tarama devre dışı kalır.
+        # Örn: "/dev/tty.usbmodem14201" veya "COM3"
+        self.SERIAL_PORT_MANUAL = "/dev/cu.usbmodem53946001"  # teensy portu
+        
         # --- SERIAL CONNECTION ---
         self.serial_port = None
         self._connect_serial()
@@ -56,30 +68,48 @@ class Controller(IController):
         self.read_thread.start()
 
     def _connect_serial(self):
-        """Otomatik olarak portu bul ve bağlan"""
-        ports = list(serial.tools.list_ports.comports())
+        """Otomatik veya manuel olarak portu bul ve bağlan"""
         target_port = None
         
-        # Mac için genelde /dev/tty.usbmodem veya /dev/ttyUSB
-        # Mac: /dev/tty.usbmodem, Linux: /dev/ttyUSB, Windows: COMx (Description has USB)
-        possible_patterns = ["usbmodem", "usbserial", "USB", "Teensy", "Arduino", "Serial"]
-        
-        print("Mevcut Portlar:")
-        for p in ports:
-            print(f" - {p.device} | {p.description}")
-            # Check both device name and description
-            for pattern in possible_patterns:
-                if pattern in p.device or pattern in p.description:
-                    target_port = p.device
+        # 1. Manuel Port Kontrolü
+        if self.SERIAL_PORT_MANUAL:
+            print(f"[Controller] Manuel Port Ayarlı: {self.SERIAL_PORT_MANUAL}")
+            target_port = self.SERIAL_PORT_MANUAL
+            
+        else:
+            # 2. Otomatik Port Arama
+            ports = list(serial.tools.list_ports.comports())
+            
+            # Mac için genelde /dev/tty.usbmodem, /dev/ttyUSB veya /dev/cu.usbmodem
+            possible_patterns = [
+                "usbmodem", "usbserial", "USB", "Teensy", "Arduino", "Serial", 
+                "tty.", "cu."
+            ]
+            
+            print("Mevcut Portlar:")
+            for p in ports:
+                print(f" - {p.device} | {p.description}")
+                # Check both device name and description
+                for pattern in possible_patterns:
+                    if pattern in p.device or pattern in p.description:
+                        # Bluetooth ve Debug portlarını filtrele
+                        if any(x in p.device or x in p.description for x in ["Bluetooth", "debug-console", "wlan-debug"]):
+                            continue
+                            
+                        target_port = p.device
+                        break
+                if target_port:
                     break
         
         if target_port:
             try:
-                self.serial_port = serial.Serial(target_port, 115200, timeout=1)
+                # Mac/Linux: dsrdtr=True, rtscts=False genellikle Arduino ile daha stabil çalışır
+                self.serial_port = serial.Serial(target_port, 115200, timeout=1, dsrdtr=True)
                 print(f"[Controller] Bağlandı: {target_port}")
                 time.sleep(2) # Arduino reset beklemesi
             except Exception as e:
-                print(f"[Controller] Bağlantı Hatası: {e}")
+                print(f"[Controller] Bağlantı Hatası ({target_port}): {e}")
+                self.serial_port = None
         else:
             print("[Controller] UYGUN CİHAZ BULUNAMADI! (Mock Serial Kaldırıldı)")
             self.serial_port = None
@@ -90,10 +120,15 @@ class Controller(IController):
             if self.serial_port and self.serial_port.is_open:
                 try:
                     if self.serial_port.in_waiting > 0:
-                        line = self.serial_port.readline().decode('utf-8').strip()
-                        self._parse_telemetry(line)
+                        # Hata toleranslı okuma (errors='replace')
+                        line = self.serial_port.readline().decode('utf-8', errors='replace').strip()
+                        if line:
+                            # Debug: Gelen veriyi gör (Telemetri çok sıksa yorum satırı yapılabilir)
+                            # print(f"[Serial RX] {line}")
+                            self._parse_telemetry(line)
                 except Exception as e:
                     print(f"Serial Read Error: {e}")
+                    time.sleep(1) # Hata durumunda bekle
             time.sleep(0.01)
 
     def _parse_telemetry(self, line: str):
@@ -115,6 +150,8 @@ class Controller(IController):
             try:
                 full_cmd = f"{cmd}\n"
                 self.serial_port.write(full_cmd.encode('utf-8'))
+                # Debug: Giden komutu gör
+                # print(f"[Serial TX] {cmd}")
             except Exception as e:
                 print(f"Serial Write Error: {e}")
 
@@ -226,6 +263,53 @@ class Controller(IController):
         if hasattr(self, 'strategy_tracking'):
             self.strategy_tracking.MIN_ENGAGEMENT_DISTANCE = distance
             print(f"[Controller] Tracking Min Distance Set to: {distance}m")
+
+    def set_pid_settings(self, settings: dict) -> None:
+        """PID motor ayarlarını güncelle ve Arduino'ya gönder
+        
+        Args:
+            settings: {
+                'azimuth': {'kp': float, 'ki': float, 'kd': float, 'maxSpeed': int},
+                'elevation': {'kp': float, 'ki': float, 'kd': float, 'maxSpeed': int},
+                'general': {'deadzone': float, 'smoothing': float, 'accelLimit': float, 'brakeForce': float}
+            }
+        """
+        # Ayarları sakla
+        self.pid_settings = settings
+        
+        # Azimut PID değerlerini al
+        az_kp = settings.get('azimuth', {}).get('kp', 1.0)
+        az_ki = settings.get('azimuth', {}).get('ki', 0.05)
+        az_kd = settings.get('azimuth', {}).get('kd', 0.1)
+        az_max = settings.get('azimuth', {}).get('maxSpeed', 90)
+        
+        # Elevasyon PID değerlerini al
+        el_kp = settings.get('elevation', {}).get('kp', 1.2)
+        el_ki = settings.get('elevation', {}).get('ki', 0.03)
+        el_kd = settings.get('elevation', {}).get('kd', 0.08)
+        el_max = settings.get('elevation', {}).get('maxSpeed', 60)
+        
+        # Genel ayarlar
+        deadzone = settings.get('general', {}).get('deadzone', 0.5)
+        smoothing = settings.get('general', {}).get('smoothing', 0.3)
+        accel = settings.get('general', {}).get('accelLimit', 50)
+        brake = settings.get('general', {}).get('brakeForce', 0.8)
+        
+        # Arduino'ya PID değerlerini gönder
+        # Format: PID:az_kp,az_ki,az_kd,el_kp,el_ki,el_kd;
+        pid_cmd = f"PID:{az_kp:.2f},{az_ki:.3f},{az_kd:.2f},{el_kp:.2f},{el_ki:.3f},{el_kd:.2f};"
+        self._send_command(pid_cmd)
+        
+        # Motor ayarlarını gönder
+        # Format: MTR:az_max,el_max,deadzone,smoothing,accel,brake;
+        motor_cmd = f"MTR:{az_max},{el_max},{deadzone:.2f},{smoothing:.2f},{accel:.1f},{brake:.2f};"
+        self._send_command(motor_cmd)
+        
+        # Tracking Stratejisine PID değerlerini ilet (ÖNEMLİ: Hesaplamada kullanılması için)
+        if hasattr(self, 'strategy_tracking'):
+            self.strategy_tracking.set_pid_params(az_kp, az_ki, az_kd, el_kp, el_ki, el_kd)
+        
+        print(f"[Controller] PID Ayarları Güncellendi: Az(Kp:{az_kp}, Ki:{az_ki}, Kd:{az_kd}) El(Kp:{el_kp}, Ki:{el_ki}, Kd:{el_kd})")
 
     def fire(self):
         """Ateş komutu gönder"""

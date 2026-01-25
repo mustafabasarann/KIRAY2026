@@ -138,8 +138,9 @@
             background: var(--bg-primary);
             color: var(--text-primary);
             min-height: 100vh;
-            overflow-x: hidden;
-            overflow-y: auto;
+            overflow: hidden;
+            background: black;
+            /* Ensure background is dark */
         }
 
         /* ============================================
@@ -798,6 +799,68 @@
             margin-top: var(--space-2);
         }
 
+        /* HIT NOTIFICATION OVERLAY */
+        .hit-notification {
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 1000;
+        }
+
+        .hit-notification.visible {
+            opacity: 1;
+            animation: hit-zoom-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .hit-text {
+            font-family: var(--font-display);
+            font-size: 48px;
+            font-weight: 800;
+            color: #FF3B3B;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            text-shadow: 0 0 20px rgba(255, 59, 59, 0.8), 0 0 40px rgba(255, 59, 59, 0.4);
+            white-space: nowrap;
+        }
+
+        .hit-subtext {
+            font-family: var(--font-mono);
+            font-size: 16px;
+            color: #FFFFFF;
+            background: rgba(255, 59, 59, 0.2);
+            padding: 4px 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid rgba(255, 59, 59, 0.5);
+            margin-top: 8px;
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        .hit-notification.visible .hit-subtext {
+            opacity: 1;
+            transform: translateY(0);
+            transition: all 0.3s ease 0.2s;
+        }
+
+        @keyframes hit-zoom-in {
+            0% {
+                transform: translate(-50%, -50%) scale(0.5);
+                opacity: 0;
+            }
+
+            100% {
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 1;
+            }
+        }
+
         .hud-label {
             font-size: 11px;
             color: var(--text-muted);
@@ -1283,6 +1346,68 @@
             color: var(--text-muted);
             text-align: center;
             margin-top: var(--space-2);
+        }
+
+        /* HIT NOTIFICATION OVERLAY */
+        .hit-notification {
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 1000;
+        }
+
+        .hit-notification.visible {
+            opacity: 1;
+            animation: hit-zoom-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .hit-text {
+            font-family: var(--font-display);
+            font-size: 48px;
+            font-weight: 800;
+            color: #FF3B3B;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            text-shadow: 0 0 20px rgba(255, 59, 59, 0.8), 0 0 40px rgba(255, 59, 59, 0.4);
+            white-space: nowrap;
+        }
+
+        .hit-subtext {
+            font-family: var(--font-mono);
+            font-size: 16px;
+            color: #FFFFFF;
+            background: rgba(255, 59, 59, 0.2);
+            padding: 4px 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid rgba(255, 59, 59, 0.5);
+            margin-top: 8px;
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        .hit-notification.visible .hit-subtext {
+            opacity: 1;
+            transform: translateY(0);
+            transition: all 0.3s ease 0.2s;
+        }
+
+        @keyframes hit-zoom-in {
+            0% {
+                transform: translate(-50%, -50%) scale(0.5);
+                opacity: 0;
+            }
+
+            100% {
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 1;
+            }
         }
 
         /* ============================================
@@ -3123,9 +3248,50 @@
             border-left: 1px solid rgba(57, 255, 20, 0.1);
         }
 
-        .accordion-content {
-            background: rgba(0, 0, 0, 0.3) !important;
-            /* Slight darken but transparent */
+        /* Fixed broken CSS block */
+
+        /* Footer Fire Status - Bottom of Side Panel */
+        .system-footer-status {
+            margin-top: auto;
+            padding-top: var(--space-4);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            width: 100%;
+        }
+
+        .footer-fire-status {
+            background: rgba(18, 24, 32, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--text-muted);
+            color: var(--text-muted);
+            text-align: center;
+            padding: var(--space-4);
+            font-size: 24px;
+            font-weight: 800;
+            border-radius: var(--radius-lg);
+            transition: all 0.2s;
+            letter-spacing: 2px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+
+        .footer-fire-status.ready {
+            background: rgba(57, 255, 20, 0.1);
+            border-color: var(--neon-green);
+            color: var(--neon-green);
+            box-shadow: 0 0 15px rgba(57, 255, 20, 0.2);
+        }
+
+        .footer-fire-status.firing {
+            background: rgba(231, 76, 60, 0.2);
+            border-color: var(--color-critical);
+            color: var(--color-critical);
+            box-shadow: 0 0 30px rgba(231, 76, 60, 0.4);
+            animation: flashCritical 0.2s infinite alternate;
+        }
+
+        .footer-fire-status.stopped {
+            border-color: var(--color-warning);
+            color: var(--color-warning);
+            background: rgba(243, 156, 18, 0.1);
         }
     </style>
 </head>
@@ -3150,7 +3316,8 @@
             <div class="header-center">
                 <div class="phase-info">
                     <span class="info-label">AŞAMA</span>
-                    <span class="info-value" id="stageValue" onclick="cycleStage()">A1</span>
+                    <span class="info-value" id="stageValue" onclick="cycleStage()"
+                        style="font-size: 42px; font-weight: 800; color: var(--neon-green);">A1</span>
                 </div>
 
                 <!-- MESAFE SENSÖRÜ GÖSTERGESİ - BÜYÜK VE BELİRGİN -->
@@ -3161,13 +3328,11 @@
                         style="font-size: 32px; color: var(--neon-green); text-shadow: 0 0 10px var(--neon-green);">-</span>
                 </div>
 
-                <div class="round-info">
-                    <span class="info-label">TUR</span>
-                    <span class="info-value" id="roundValue" onclick="cycleRound()">1</span>
-                </div>
-                <div class="score-info">
-                    <span class="info-label">SKOR</span>
-                    <span class="info-value" id="scoreValue">0</span>
+                <!-- MOD GÖSTERGESİ (Taşındı) -->
+                <div class="phase-info" style="border: 2px solid var(--text-muted); background: rgba(0, 0, 0, 0.3);">
+                    <span class="info-label">MOD</span>
+                    <span class="info-value" id="systemModeDisplay"
+                        style="font-size: 20px; color: var(--text-primary);">MANUEL</span>
                 </div>
             </div>
 
@@ -3179,9 +3344,9 @@
                             d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
                     </svg>
                 </button>
-                <div class="timer-display">05:00</div>
+
                 <button class="start-stop-btn running" id="startStopBtn"
-                    onclick="toggleSystemWithBackend()">SİSTEMİ<br>DURDUR</button>
+                    onclick="toggleSystemWithBackend()">AŞAMA<br>DURDUR</button>
             </div>
         </header>
 
@@ -3231,25 +3396,9 @@
                         </div>
                     </div>
 
+
                     <!-- Target Bounding Boxes (Kamera aktifken gizlenecek) -->
-                    <div class="target-box enemy selected" id="targetBox1"
-                        style="left: 45%; top: 35%; width: 120px; height: 80px;">
-                        <span class="target-label">F16 • 12.5km</span>
-                    </div>
-                    <div class="target-box friendly" id="targetBox2"
-                        style="left: 20%; top: 50%; width: 100px; height: 70px;">
-                        <span class="target-label">DOST • 8.2km</span>
-                    </div>
-                    <div class="target-box enemy" id="targetBox3"
-                        style="left: 70%; top: 40%; width: 80px; height: 60px;">
-                        <span class="target-label">İHA • 15.0km</span>
-                    </div>
-                    <div class="target-box enemy small" id="targetBox4" style="left: 10%; top: 20%;">
-                        <span class="target-label">MİNİ İHA • 2.4km</span>
-                    </div>
-                    <div class="target-box enemy missile" id="targetBox5" style="left: 80%; top: 10%;">
-                        <span class="target-label">FÜZE • 4.1km</span>
-                    </div>
+                    <!-- DYNAMICALLY POPULATED BY JS -->
 
                     <!-- Crosshair -->
                     <div class="crosshair">
@@ -3257,6 +3406,7 @@
                             <div class="crosshair-vertical"></div>
                         </div>
                     </div>
+
 
                     <!-- HUD Overlay -->
                     <div class="hud-overlay">
@@ -3306,130 +3456,15 @@
                 <div class="accordion-item active">
                     <button class="accordion-header" onclick="toggleAccordion(this)">
                         <span class="accordion-title"><span class="icon-prefix">💀</span>HEDEFLER</span>
-                        <span class="panel-badge">5</span>
+                        <span class="panel-badge" id="targetCountBadge">0</span>
                     </button>
                     <div class="accordion-content">
+
                         <div class="target-list-content">
-                            <!-- Target 1 - Selected Enemy (F16) -->
-                            <div class="target-card enemy selected" onclick="selectTargetWithBackend(this)">
-                                <div class="target-card-header">
-                                    <div class="target-type">
-                                        <span class="target-icon">✈️</span>
-                                        <span class="target-name">F16</span>
-                                    </div>
-                                    <span class="target-badge enemy">DÜŞMAN</span>
-                                </div>
-                                <div class="target-card-details">
-                                    <div class="target-detail">
-                                        <span class="detail-label">Mesafe</span>
-                                        <span class="detail-value">12.5km</span>
-                                    </div>
-                                    <div class="target-detail">
-                                        <span class="detail-label">Yön</span>
-                                        <span class="detail-value">↗ NE</span>
-                                    </div>
-                                </div>
-                                <div class="target-status">
-                                    <span class="status-tag tracking">TAKİP EDİLİYOR</span>
-                                </div>
-                            </div>
-
-                            <!-- Target 2 - Friendly (Helicopter) -->
-                            <div class="target-card friendly" onclick="selectTargetWithBackend(this)">
-                                <div class="target-card-header">
-                                    <div class="target-type">
-                                        <span class="target-icon">🚁</span>
-                                        <span class="target-name">Helikopter</span>
-                                    </div>
-                                    <span class="target-badge friendly">DOST</span>
-                                </div>
-                                <div class="target-card-details">
-                                    <div class="target-detail">
-                                        <span class="detail-label">Mesafe</span>
-                                        <span class="detail-value">8.2km</span>
-                                    </div>
-                                    <div class="target-detail">
-                                        <span class="detail-label">Yön</span>
-                                        <span class="detail-value">→ E</span>
-                                    </div>
-                                </div>
-                                <div class="target-status">
-                                    <span class="status-tag idle">ATILMA</span>
-                                </div>
-                            </div>
-
-                            <!-- Target 3 - Enemy (UAV) -->
-                            <div class="target-card enemy" onclick="selectTargetWithBackend(this)">
-                                <div class="target-card-header">
-                                    <div class="target-type">
-                                        <span class="target-icon">🛸</span>
-                                        <span class="target-name">İHA</span>
-                                    </div>
-                                    <span class="target-badge enemy">DÜŞMAN</span>
-                                </div>
-                                <div class="target-card-details">
-                                    <div class="target-detail">
-                                        <span class="detail-label">Mesafe</span>
-                                        <span class="detail-value">15.0km</span>
-                                    </div>
-                                    <div class="target-detail">
-                                        <span class="detail-label">Yön</span>
-                                        <span class="detail-value">← W</span>
-                                    </div>
-                                </div>
-                                <div class="target-status">
-                                    <span class="status-tag idle">BEKLEME</span>
-                                </div>
-                            </div>
-
-                            <!-- Target 4 - Enemy (MINI/MICRO UAV) -->
-                            <div class="target-card enemy" onclick="selectTargetWithBackend(this)">
-                                <div class="target-card-header">
-                                    <div class="target-type">
-                                        <span class="target-icon">🦟</span>
-                                        <span class="target-name">MİNİ İHA</span>
-                                    </div>
-                                    <span class="target-badge enemy">DÜŞMAN</span>
-                                </div>
-                                <div class="target-card-details">
-                                    <div class="target-detail">
-                                        <span class="detail-label">Mesafe</span>
-                                        <span class="detail-value">2.4km</span>
-                                    </div>
-                                    <div class="target-detail">
-                                        <span class="detail-label">Yön</span>
-                                        <span class="detail-value">↘ SE</span>
-                                    </div>
-                                </div>
-                                <div class="target-status">
-                                    <span class="status-tag locked">KİLİTLENDİ</span>
-                                </div>
-                            </div>
-
-                            <!-- Target 5 - Enemy (MISSILE) -->
-                            <div class="target-card enemy" onclick="selectTargetWithBackend(this)">
-                                <div class="target-card-header">
-                                    <div class="target-type">
-                                        <span class="target-icon">🚀</span>
-                                        <span class="target-name">FÜZE</span>
-                                    </div>
-                                    <span class="target-badge enemy">DÜŞMAN</span>
-                                </div>
-                                <div class="target-card-details">
-                                    <div class="target-detail">
-                                        <span class="detail-label">Mesafe</span>
-                                        <span class="detail-value">4.1km</span>
-                                    </div>
-                                    <div class="target-detail">
-                                        <span class="detail-label">Yön</span>
-                                        <span class="detail-value">↓ S</span>
-                                    </div>
-                                </div>
-                                <div class="target-status">
-                                    <span class="status-tag warning">KRİTİK</span>
-                                </div>
-                            </div>
+                            <!-- DYNAMICALLY POPULATED BY JS -->
+                            <div style="padding:10px; color:#666; text-align:center;">Hedefler aranıyor...</div>
                         </div>
+
                     </div>
                 </div>
 
@@ -3548,11 +3583,7 @@
                                 🔍 RADAR TETİKLE
                             </button>
 
-                            <!-- ANLIK MESAFE -->
-                            <div class="live-distance-display">
-                                <span class="distance-label">ANLIK MESAFE</span>
-                                <span class="distance-value" id="liveDistance">-</span>
-                            </div>
+
 
                             <!-- ATEŞ MODU -->
                             <div class="fire-mode-control">
@@ -3737,61 +3768,56 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Bottom Panel Footer: Fire Status -->
+                <div class="system-footer-status">
+                    <div class="footer-fire-status ready" id="footerFireStatus">
+                        AŞAMA ÇALIŞIYOR
+                    </div>
+                </div>
             </aside>
         </main>
 
         <!-- Control Bar -->
-        <footer class="control-bar">
-            <button class="control-btn mode-toggle" onclick="toggleModeWithBackend(this)">
-                <span class="control-btn-icon">
-                    <svg class="icon-mode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path
-                            d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c-1.657 0-3-4.03-3-9s1.343-9 3-9m0 18c1.657 0 3-4.03 3-9s-1.343-9-3-9m-9 9a9 9 0 0 1 9-9" />
-                    </svg>
-                </span>
-                <span>MANUEL / OTONOM</span>
-            </button>
-            <button class="control-btn fire-btn" onclick="fire()">
-                <span class="control-btn-icon">
-                    <svg class="icon-fire" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="10" />
-                        <circle cx="12" cy="12" r="3" />
-                        <line x1="12" y1="2" x2="12" y2="6" />
-                        <line x1="12" y1="18" x2="12" y2="22" />
-                        <line x1="2" y1="12" x2="6" y2="12" />
-                        <line x1="18" y1="12" x2="22" y2="12" />
-                    </svg>
-                </span>
-                <span>ATEŞ</span>
-            </button>
-            <button class="control-btn target-btn" onclick="nextTarget()">
-                <span class="control-btn-icon">
-                    <svg class="icon-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polygon points="5 4 15 12 5 20 5 4" />
-                        <line x1="19" y1="5" x2="19" y2="19" />
-                    </svg>
-                </span>
-                <span>SONRAKİ HEDEF</span>
-            </button>
-        </footer>
+
     </div>
 
     <script>
-        // Timer countdown
-        let timeRemaining = 300; // 5:00 in seconds
+        // ============================================
+        // GLOBAL STATE VARIABLES (HOISTED)
+        // ============================================
+        // Stage & Round
+        const stages = ['A1', 'A2', 'A3'];
+        let currentStageIndex = 0;
+        let currentRound = 1;
+        let score = 0;
 
-        function updateTimer() {
-            const minutes = Math.floor(timeRemaining / 60);
-            const seconds = timeRemaining % 60;
-            document.querySelector('.timer-display').textContent =
-                `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        // System Status
+        let systemRunning = true;
+        let cameraActive = false;
 
-            if (timeRemaining > 0) {
-                timeRemaining--;
-            }
-        }
+        // Movement
+        let panAngle = 0;
+        let tiltAngle = 0;
+        let pressedKeys = new Set();
+        let movementLoopRunning = false;
+        const MOVEMENT_SPEED = 1500; // (%75 Revize)
 
-        setInterval(updateTimer, 1000);
+        // Fire Control
+        let isArmed = false;
+        let isFiring = false;
+        let ammoCount = 150;
+        const maxAmmo = 200;
+
+        // Radar
+        let radarActive = false;
+        let hitTimeout;
+
+        // Gamepad
+        let gamepadConnected = false;
+        let gamepadIndex = null;
+
+
 
         // Settings
         function openSettings() {
@@ -4014,9 +4040,7 @@
         // ============================================
         // CONTINUOUS MOVEMENT - KEY HOLD SUPPORT (AŞAMA 1)
         // ============================================
-        let pressedKeys = new Set();
-        let movementLoopRunning = false;
-        const MOVEMENT_SPEED = 500; // steps/s hız
+
 
         function startMovementLoop() {
             if (movementLoopRunning) return;
@@ -4035,9 +4059,9 @@
                 let azSpeed = 0.0;
                 let elSpeed = 0.0;
 
-                // Tuşlara göre hız hesapla (TERS YÖN)
-                if (pressedKeys.has('ArrowUp')) elSpeed -= 1.0;    // YUKARIDA TERS
-                if (pressedKeys.has('ArrowDown')) elSpeed += 1.0;  // AŞAĞIDA TERS
+                // Tuşlara göre hız hesapla (KULLANICI TALEBİ: YÖN TERSİNE ÇEVRİLDİ)
+                if (pressedKeys.has('ArrowUp')) elSpeed += 1.0;    // YUKARI -> POZİTİF
+                if (pressedKeys.has('ArrowDown')) elSpeed -= 1.0;  // AŞAĞI -> NEGATİF
                 if (pressedKeys.has('ArrowLeft')) azSpeed -= 1.0;
                 if (pressedKeys.has('ArrowRight')) azSpeed += 1.0;
 
@@ -4054,6 +4078,9 @@
                 // Send to backend
                 if (window.backend && typeof window.backend.move_manual === 'function') {
                     window.backend.move_manual(azSpeed, elSpeed);
+                    console.log('[FRONTEND] Klavye hareketi gönderildi: az=', azSpeed, 'el=', elSpeed);
+                } else {
+                    console.error('[FRONTEND] Backend bağlantısı yok veya move_manual tanımlı değil!');
                 }
 
                 requestAnimationFrame(loop);
@@ -4064,8 +4091,16 @@
 
         // Keyboard event listeners for continuous movement
         document.addEventListener('keydown', function (e) {
-            if (!systemRunning) return;
-            if (stages[currentStageIndex] !== 'A1') return;
+            console.log('Keydown event:', e.key, 'systemRunning:', systemRunning, 'currentStage:', stages[currentStageIndex]);
+
+            if (!systemRunning) {
+                console.log('Sistem çalışmıyor, klavye devre dışı');
+                return;
+            }
+            // if (stages[currentStageIndex] !== 'A1') {
+            //     console.log('Aşama A1 değil, klavye devre dışı');
+            //     return;
+            // }
 
             const validKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
             if (!validKeys.includes(e.key)) {
@@ -4094,6 +4129,7 @@
             // Add to pressed keys (prevent repeat)
             if (!pressedKeys.has(e.key)) {
                 pressedKeys.add(e.key);
+                console.log('Tuş eklendi:', e.key, 'pressedKeys:', Array.from(pressedKeys));
                 startMovementLoop();
             }
         });
@@ -4125,8 +4161,7 @@
         // ============================================
         // GAMEPAD API - JOYSTICK / PS5
         // ============================================
-        let gamepadConnected = false;
-        let gamepadIndex = null;
+
 
         window.addEventListener('gamepadconnected', function (e) {
             gamepadConnected = true;
@@ -4259,11 +4294,9 @@
         }
 
         // Stage & Round Management
-        const stages = ['A1', 'A2', 'A3'];
-        let currentStageIndex = 0;
-        let currentRound = 1;
-        let score = 0;
-        let cameraActive = false;
+
+
+
 
         function cycleStage() {
             currentStageIndex = (currentStageIndex + 1) % stages.length;
@@ -4275,6 +4308,11 @@
 
             // HAREKET KONTROL panelindeki stage kontrollerini güncelle
             updateStageControls(newStage);
+
+            // Backend'e bildir
+            if (window.backend && typeof window.backend.set_stage === 'function') {
+                window.backend.set_stage(newStage);
+            }
 
             // Visual feedback
             addLog(`Aşama değiştirildi: ${newStage}`, 'info');
@@ -4306,27 +4344,73 @@
 
         // updateStageControls: Aşamaya göre panel görünürlüğünü ayarlar
         function updateStageControls(stage) {
-            // Hide all stage controls
-            document.getElementById('stage1Controls').classList.add('hidden');
-            document.getElementById('stage2Controls').classList.add('hidden');
-            document.getElementById('stage3Controls').classList.add('hidden');
+            // Hide all stage controls safely
+            const s1 = document.getElementById('stage1Controls');
+            const s2 = document.getElementById('stage2Controls');
+            const s3 = document.getElementById('stage3Controls');
+
+            if (s1) s1.classList.add('hidden');
+            if (s2) s2.classList.add('hidden');
+            if (s3) s3.classList.add('hidden');
+
+            const modeDisplay = document.getElementById('systemModeDisplay');
+            const activeMethod = document.getElementById('activeControlMethod');
 
             // Show appropriate stage controls
             if (stage === 'A1') {
-                document.getElementById('stage1Controls').classList.remove('hidden');
-                document.getElementById('activeControlMethod').textContent = 'KLAVYE';
+                if (s1) s1.classList.remove('hidden');
+                if (activeMethod) activeMethod.textContent = 'KLAVYE';
+                // Manual Mode
+                if (modeDisplay) {
+                    modeDisplay.textContent = 'MANUEL';
+                    modeDisplay.style.color = 'var(--text-primary)';
+                }
             } else if (stage === 'A2') {
-                document.getElementById('stage2Controls').classList.remove('hidden');
-                document.getElementById('activeControlMethod').textContent = 'OTONOM';
-                updateLiveDistance('-'); // Reset distance
+                if (s2) s2.classList.remove('hidden');
+                if (activeMethod) activeMethod.textContent = 'OTONOM';
+                // updateLiveDistance('-'); // Removed
+                // Otonom Mode
+                if (modeDisplay) {
+                    modeDisplay.textContent = 'OTONOM';
+                    modeDisplay.style.color = 'var(--neon-green)';
+                }
             } else if (stage === 'A3') {
-                document.getElementById('stage3Controls').classList.remove('hidden');
-                document.getElementById('activeControlMethod').textContent = 'SEÇİCİ';
+                if (s3) s3.classList.remove('hidden');
+                if (activeMethod) activeMethod.textContent = 'SEÇİCİ';
+                // Otonom Mode
+                if (modeDisplay) {
+                    modeDisplay.textContent = 'OTONOM';
+                    modeDisplay.style.color = 'var(--neon-green)';
+                }
             }
         }
 
         // Stage 2: Trigger Radar
-        let radarActive = false;
+
+        window.showHitNotification = function (targetId, distance) {
+            const notif = document.getElementById('hitNotification');
+            const details = document.getElementById('hitDetails');
+
+            if (!notif) return;
+
+            // İçeriği güncelle
+            details.textContent = `HEDEF ID: ${targetId} | MESAFE: ${distance.toFixed(1)}m`;
+
+            // Göster
+            notif.classList.add('visible');
+
+            // Varsa eski sayacı iptal et
+            if (hitTimeout) clearTimeout(hitTimeout);
+
+            // 2 saniye sonra gizle
+            hitTimeout = setTimeout(() => {
+                notif.classList.remove('visible');
+            }, 2000);
+
+            // Log ekle
+            addLog(`HEDEF VURULDU! ID: ${targetId} - Mesafe: ${distance.toFixed(1)}m`, 'success');
+        };
+
         function triggerRadar() {
             if (!checkSystemRunning()) return;
 
@@ -4340,19 +4424,17 @@
             // Simulate finding target
             setTimeout(() => {
                 if (!radarActive) return;
-                const randomDist = (Math.random() * 20 + 2).toFixed(1);
-                updateLiveDistance(randomDist);
-                addLog(`🎯 En yakın hedef bulundu: Mesafe ${randomDist}km`, 'success');
+                if (!radarActive) return;
+                // const randomDist = (Math.random() * 20 + 2).toFixed(1);
+                // updateLiveDistance(randomDist); // REMOVED
+                addLog(`🎯 En yakın hedef bulundu!`, 'success');
                 radarBtn.textContent = '🔍 RADAR TETİKLE';
                 radarBtn.classList.remove('active');
                 radarActive = false;
             }, 2000);
         }
 
-        function updateLiveDistance(value) {
-            const distEl = document.getElementById('liveDistance');
-            if (distEl) distEl.textContent = value + (value === '-' ? '' : 'km');
-        }
+        // Removed updateLiveDistance function
 
         function toggleFireMode() {
             const modeVal = document.getElementById('fireModeValue');
@@ -4500,14 +4582,19 @@
 
         function cycleRound() {
             currentRound = (currentRound % 4) + 1; // Cycles 1 -> 2 -> 3 -> 4 -> 1
+            /*
             document.getElementById('roundValue').textContent = currentRound;
-
+            */
             // Visual feedback
             addLog(`Tur değiştirildi: ${currentRound}`, 'info');
         }
 
         function updateScore(points) {
+            // Removed score animation logic as score element is gone
+            /*
             const scoreElement = document.getElementById('scoreValue');
+            if(!scoreElement) return;
+
             const targetScore = score + points; // Hedeflenen puan
 
             // Basit animasyonlu artış
@@ -4527,6 +4614,8 @@
                     }, 300);
                 }
             }, 30);
+            */
+            score += points; // Just update internal variable
         }
 
         // Fire action
@@ -4617,7 +4706,7 @@
         }
 
         // System Start/Stop Toggle
-        let systemRunning = true;
+
 
         function toggleSystem() {
             systemRunning = !systemRunning;
@@ -4630,7 +4719,7 @@
                 // Start system
                 btn.classList.remove('stopped');
                 btn.classList.add('running');
-                btn.innerHTML = 'SİSTEMİ<br>DURDUR';
+                btn.innerHTML = 'AŞAMA<br>DURDUR';
                 appContainer.classList.remove('system-stopped');
 
                 // Bağlantı durumunu güncelle - Yeşil
@@ -4638,18 +4727,32 @@
                 connectionDot.classList.add('connected');
                 connectionText.textContent = 'Bağlı';
 
+                // Footer güncelle
+                const footerStatus = document.getElementById('footerFireStatus');
+                if (footerStatus) {
+                    footerStatus.className = 'footer-fire-status ready';
+                    footerStatus.textContent = 'AŞAMA ÇALIŞIYOR';
+                }
+
                 addLog('✅ Sistem başlatıldı', 'success');
             } else {
                 // Stop system
                 btn.classList.remove('running');
                 btn.classList.add('stopped');
-                btn.innerHTML = 'SİSTEMİ<br>BAŞLAT';
+                btn.innerHTML = 'AŞAMA<br>BAŞLAT';
                 appContainer.classList.add('system-stopped');
 
                 // Bağlantı durumunu güncelle - Kırmızı
                 connectionDot.classList.remove('connected');
                 connectionDot.classList.add('disconnected');
                 connectionText.textContent = 'Bağlantı Sorunu';
+
+                // Footer güncelle
+                const footerStatus = document.getElementById('footerFireStatus');
+                if (footerStatus) {
+                    footerStatus.className = 'footer-fire-status standby';
+                    footerStatus.textContent = 'AŞAMA DURDURULDU';
+                }
 
                 addLog('⛔ Sistem durduruldu', 'error');
             }
@@ -4724,8 +4827,7 @@
         // ============================================
         // MOVEMENT CONTROL FUNCTIONS
         // ============================================
-        let panAngle = 0;
-        let tiltAngle = 0;
+
 
         function updatePan(value) {
             panAngle = parseInt(value);
@@ -4782,10 +4884,7 @@
         // ============================================
         // FIRE CONTROL FUNCTIONS
         // ============================================
-        let isArmed = false;
-        let isFiring = false;
-        let ammoCount = 150;
-        const maxAmmo = 200;
+
 
         function fireWeapon() {
             if (!isArmed) {
@@ -4909,8 +5008,11 @@
 
         function stopFire() {
             isFiring = false;
-            updateFireStatus();
-            addLog('Ateş kesildi', 'warning');
+            if (window.backend && typeof window.backend.stop_fire === 'function') {
+                window.backend.stop_fire();
+                addLog('⚠️ Ateş kesildi!', 'warning');
+            }
+            updateFireStatus(false);
         }
 
         function armSystem() {
@@ -4931,16 +5033,30 @@
             const armStatus = document.getElementById('lblArmStatus');
             const ammoStatus = document.getElementById('lblAmmoStatus');
 
+            const footerStatus = document.getElementById('footerFireStatus');
+
             // Fire status
             if (isFiring) {
                 fireStatus.textContent = 'ATEŞLENİYOR';
                 fireStatus.className = 'status-item-value status-firing';
+                if (footerStatus) {
+                    footerStatus.textContent = 'ATEŞ EDİLİYOR';
+                    footerStatus.className = 'footer-fire-status firing';
+                }
             } else if (isArmed) {
                 fireStatus.textContent = 'HAZIR';
                 fireStatus.className = 'status-item-value status-ready';
+                if (footerStatus) {
+                    footerStatus.textContent = 'SİSTEM HAZIR';
+                    footerStatus.className = 'footer-fire-status ready';
+                }
             } else {
                 fireStatus.textContent = 'GÜVENLİ';
                 fireStatus.className = 'status-item-value status-safe';
+                if (footerStatus) {
+                    footerStatus.textContent = 'SİSTEM DURDU';
+                    footerStatus.className = 'footer-fire-status stopped';
+                }
             }
 
             // Arm status
@@ -5010,6 +5126,122 @@
             tiltAngle = el;
         };
 
+
+        // Function to Draw YOLO Detections overlay AND Update Side Panel List
+        window.updateDetections = function (detections) {
+            // 1. Draw Overlays
+            let overlayContainer = document.getElementById('detectionOverlay');
+            if (!overlayContainer) {
+                const cameraFeed = document.querySelector('.camera-feed');
+                if (cameraFeed) {
+                    overlayContainer = document.createElement('div');
+                    overlayContainer.id = 'detectionOverlay';
+                    overlayContainer.style.cssText = 'position:absolute; inset:0; pointer-events:none; z-index:2; overflow:hidden;';
+                    cameraFeed.appendChild(overlayContainer);
+                }
+            }
+
+            if (overlayContainer) {
+                overlayContainer.innerHTML = '';
+                // const frameW = 640; // Removed, using normalized coords
+                // const frameH = 480;
+
+                detections.forEach(det => {
+                    // Backend artık normalize (0.0 - 1.0) gönderiyor
+                    const [nx1, ny1, nx2, ny2] = det.bbox;
+
+                    const left = nx1 * 100;
+                    const top = ny1 * 100;
+                    const width = (nx2 - nx1) * 100;
+                    const height = (ny2 - ny1) * 100;
+
+                    const box = document.createElement('div');
+                    box.className = 'detection-box';
+                    let colorClass = 'unknown';
+                    if (det.class_name === 'F16' || det.class_name === 'HELICOPTER') colorClass = 'enemy';
+                    else if (det.class_name === 'ALLY_PLANE') colorClass = 'friend';
+
+                    box.style.cssText = `
+                        position: absolute;
+                        left: ${left}%;
+                        top: ${top}%;
+                        width: ${width}%;
+                        height: ${height}%;
+                        border: 2px solid ${colorClass === 'enemy' ? '#FF3B3B' : (colorClass === 'friend' ? '#00FF00' : '#FFFF00')};
+                        box-shadow: 0 0 10px ${colorClass === 'enemy' ? 'rgba(255,59,59,0.5)' : 'rgba(255,255,0,0.5)'};
+                        display: flex;
+                        align-items: flex-start;
+                        justify-content: flex-start;
+                    `;
+
+                    const label = document.createElement('span');
+                    label.textContent = `${det.class_name} (${(det.confidence * 100).toFixed(0)}%)`;
+                    label.style.cssText = `
+                        background: ${colorClass === 'enemy' ? '#FF3B3B' : (colorClass === 'friend' ? '#00FF00' : '#FFFF00')};
+                        color: black;
+                        font-size: 10px;
+                        font-weight: bold;
+                        padding: 2px 4px;
+                        margin-top: -16px; 
+                    `;
+
+                    box.appendChild(label);
+                    overlayContainer.appendChild(box);
+                });
+            }
+
+            // 2. Update Side Panel List
+            const targetListContent = document.querySelector('.target-list-content');
+            if (targetListContent) {
+                targetListContent.innerHTML = '';
+
+                // Update badge count
+                const badge = document.getElementById('targetCountBadge');
+                if (badge) badge.textContent = detections.length;
+
+                if (detections.length === 0) {
+                    targetListContent.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
+                } else {
+                    detections.forEach(det => {
+                        const card = document.createElement('div');
+                        let isEnemy = (det.class_name === 'F16' || det.class_name === 'HELICOPTER' || det.class_name === 'ROCKET' || det.class_name === 'UAV');
+                        let isFriend = (det.class_name === 'ALLY_PLANE');
+
+                        card.className = `target-card ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}`;
+                        card.onclick = function () { selectTargetWithBackend(det.id || 0); }; // Assuming ID logic
+
+                        // Icon mapping
+                        let icon = '❓';
+                        if (det.class_name === 'F16') icon = '✈️';
+                        else if (det.class_name === 'HELICOPTER') icon = '🚁';
+                        else if (det.class_name === 'ROCKET') icon = '🚀';
+                        else if (det.class_name === 'UAV') icon = '🛸';
+
+                        card.innerHTML = `
+                            <div class="target-card-header">
+                                <div class="target-type">
+                                    <span class="target-icon">${icon}</span>
+                                    <span class="target-name">${det.class_name}</span>
+                                </div>
+                                <span class="target-badge ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}">${isEnemy ? 'DÜŞMAN' : (isFriend ? 'DOST' : 'BİLİNMİYOR')}</span>
+                            </div>
+                            <div class="target-card-details">
+                                <div class="target-detail">
+                                    <span class="detail-label">Güven</span>
+                                    <span class="detail-value">%${(det.confidence * 100).toFixed(0)}</span>
+                                </div>
+                                <div class="target-detail">
+                                    <span class="detail-label">ID</span>
+                                    <span class="detail-value">#${det.track_id || '-'}</span>
+                                </div>
+                            </div>
+                        `;
+                        targetListContent.appendChild(card);
+                    });
+                }
+            }
+        };
+
         // ============================================
         // QWEBCHANNEL BACKEND INTEGRATION
         // ============================================
@@ -5042,7 +5274,13 @@
 
         function fireWeaponWithBackend() {
             // Call the existing fireWeapon which is already patched to call backend
+            if (!checkSystemRunning()) return;
             fireWeapon();
+            if (window.backend && typeof window.backend.fire_weapon === 'function') {
+                window.backend.fire_weapon();
+            }
+            // Force update
+            updateFireStatus(true);
         }
 
         function armSystemWithBackend() {
@@ -5063,6 +5301,7 @@
         const originalMoveUp = moveUp;
         moveUp = function () {
             if (window.backend && typeof window.backend.move_manual === 'function') {
+                // Klavye ile uyumlu: Yukarı = +1.0
                 window.backend.move_manual(0.0, 1.0);
             }
             originalMoveUp();
@@ -5071,6 +5310,7 @@
         const originalMoveDown = moveDown;
         moveDown = function () {
             if (window.backend && typeof window.backend.move_manual === 'function') {
+                // Klavye ile uyumlu: Aşağı = -1.0
                 window.backend.move_manual(0.0, -1.0);
             }
             originalMoveDown();
@@ -5145,6 +5385,16 @@
                     connectionDot.classList.add('connected');
                 }
                 if (connectionText) connectionText.textContent = 'Bağlı';
+
+                // Initial Sync: Backend'i mevcut aşamaya ve duruma göre ayarla
+                if (typeof window.backend.set_stage === 'function') {
+                    // Sayfa yüklendiğinde varsayılan A1, backend'e bildir
+                    window.backend.set_stage(stages[currentStageIndex]);
+                }
+                if (systemRunning && typeof window.backend.toggle_system === 'function') {
+                    // Sistem açık başlıyor, backend'i haberdar et
+                    window.backend.toggle_system(true);
+                }
             });
         } else {
             console.warn("QWebChannel not available - running in offline mode");
@@ -5183,48 +5433,198 @@
         }, 5000); // Simulate connection after 5s
 
     </script>
-    <!-- Settings Modal -->
+    <!-- Settings Modal - PID Ayarları -->
     <div id="settingsModal" class="modal-overlay">
-        <div class="modal-content">
+        <div class="modal-content" lang="en" style="max-width: 600px;">
             <div class="modal-header">
-                <h3><span class="icon-prefix">📉</span> SİSTEM DURUMU</h3>
+                <h3><span class="icon-prefix">⚙️</span> PID MOTOR AYARLARI</h3>
                 <button class="modal-close" onclick="closeSettings()">×</button>
             </div>
-            <div class="modal-body">
-                <div class="system-status-modal">
-                    <div class="status-row-modal">
-                        <span class="status-label">Mod</span>
-                        <div class="mode-indicator autonomous">
-                            <span class="mode-icon">🤖</span>
-                            <span>OTONOM</span>
+            <div class="modal-body" style="padding: 20px;">
+                <!-- Azimut PID Ayarları -->
+                <div class="pid-section"
+                    style="margin-bottom: 25px; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 10px; border-left: 3px solid var(--color-primary);">
+                    <h4 style="margin: 0 0 15px 0; color: var(--color-primary); font-size: 1.1em;">
+                        <span style="margin-right: 8px;">↔️</span> Azimut (Pan) PID
+                    </h4>
+                    <div class="pid-controls" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px;">
+                        <div class="pid-input-group" style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">Kp (Oransal)</label>
+                            <input type="number" id="azKp" value="1.0" step="0.1" min="0" max="10"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
+                        </div>
+                        <div class="pid-input-group" style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">Ki (İntegral)</label>
+                            <input type="number" id="azKi" value="0.05" step="0.01" min="0" max="5"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
+                        </div>
+                        <div class="pid-input-group" style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">Kd (Türev)</label>
+                            <input type="number" id="azKd" value="0.1" step="0.01" min="0" max="5"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
                         </div>
                     </div>
-                    <div class="status-row-modal">
-                        <span class="status-label">Mühimmat <span class="ammo-icon">🔫</span></span>
-                        <div style="flex:1; margin: 0 15px;">
-                            <div class="progress-bar">
-                                <div class="progress-fill ammo" style="width: 100%;"></div>
-                            </div>
+                    <div style="margin-top: 15px; display: flex; align-items: center; gap: 15px;">
+                        <label style="font-size: 0.85em; color: #888; font-weight: 500; white-space: nowrap;">Max Hız
+                            (°/s)</label>
+                        <input type="range" id="azMaxSpeed" min="10" max="180" value="90"
+                            style="flex: 1; accent-color: var(--color-primary);"
+                            oninput="document.getElementById('azMaxSpeedVal').textContent = this.value">
+                        <span id="azMaxSpeedVal"
+                            style="color: var(--color-primary); font-weight: bold; min-width: 35px; text-align: center;">90</span>
+                    </div>
+                </div>
+
+                <!-- Elevasyon PID Ayarları -->
+                <div class="pid-section"
+                    style="margin-bottom: 25px; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 10px; border-left: 3px solid var(--color-success);">
+                    <h4 style="margin: 0 0 15px 0; color: var(--color-success); font-size: 1.1em;">
+                        <span style="margin-right: 8px;">↕️</span> Elevasyon (Tilt) PID
+                    </h4>
+                    <div class="pid-controls" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px;">
+                        <div class="pid-input-group" style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">Kp (Oransal)</label>
+                            <input type="number" id="elKp" value="1.2" step="0.1" min="0" max="10"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
+                        </div>
+                        <div class="pid-input-group" style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">Ki (İntegral)</label>
+                            <input type="number" id="elKi" value="0.03" step="0.01" min="0" max="5"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
+                        </div>
+                        <div class="pid-input-group" style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">Kd (Türev)</label>
+                            <input type="number" id="elKd" value="0.08" step="0.01" min="0" max="5"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
                         </div>
                     </div>
-                    <div class="status-row-modal">
-                        <span class="status-label">Bakım Süresi</span>
-                        <div style="display:flex; align-items:center; gap:10px;">
-                            <span class="status-value" id="maintenanceTimer"
-                                style="color: var(--color-warning);">00:00</span>
-                            <button class="btn-maintenance-start" id="btnStartMaintenance"
-                                onclick="toggleMaintenanceTimer()">BAŞLAT</button>
+                    <div style="margin-top: 15px; display: flex; align-items: center; gap: 15px;">
+                        <label style="font-size: 0.85em; color: #888; font-weight: 500; white-space: nowrap;">Max Hız
+                            (°/s)</label>
+                        <input type="range" id="elMaxSpeed" min="10" max="120" value="60"
+                            style="flex: 1; accent-color: var(--color-success);"
+                            oninput="document.getElementById('elMaxSpeedVal').textContent = this.value">
+                        <span id="elMaxSpeedVal"
+                            style="color: var(--color-success); font-weight: bold; min-width: 35px; text-align: center;">60</span>
+                    </div>
+                </div>
+
+                <!-- Genel Motor Ayarları -->
+                <div class="pid-section"
+                    style="margin-bottom: 25px; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 10px; border-left: 3px solid var(--color-warning);">
+                    <h4 style="margin: 0 0 15px 0; color: var(--color-warning); font-size: 1.1em;">
+                        <span style="margin-right: 8px;">🔧</span> Genel Motor Ayarları
+                    </h4>
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">
+                        <div style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">Dead Zone (°)</label>
+                            <input type="number" id="motorDeadzone" value="0.5" step="0.1" min="0" max="5"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">Yumuşatma Faktörü</label>
+                            <input type="number" id="motorSmoothing" value="0.3" step="0.05" min="0" max="1"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">İvme Limiti</label>
+                            <input type="number" id="motorAccelLimit" value="50" step="5" min="10" max="200"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 5px;">
+                            <label style="font-size: 0.85em; color: #888; font-weight: 500;">Fren Gücü</label>
+                            <input type="number" id="motorBrakeForce" value="0.8" step="0.1" min="0" max="1"
+                                style="padding: 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a; color: white; font-size: 1em; text-align: center;">
                         </div>
                     </div>
-                    <div class="status-row-modal">
-                        <span class="status-label">İmha Edilen</span>
-                        <span class="status-value" id="destroyedCounter"
-                            style="color: var(--color-success); font-size:1.5em; font-weight:bold;">0</span>
-                    </div>
+                </div>
+
+                <!-- Butonlar -->
+                <div style="display: flex; gap: 10px; margin-top: 20px;">
+                    <button onclick="resetPIDSettings()"
+                        style="flex: 1; padding: 12px; background: #333; border: none; border-radius: 8px; color: white; font-weight: 500; cursor: pointer; transition: background 0.2s;">
+                        ↺ Varsayılana Sıfırla
+                    </button>
+                    <button onclick="savePIDSettings()"
+                        style="flex: 2; padding: 12px; background: linear-gradient(135deg, var(--color-primary), var(--color-success)); border: none; border-radius: 8px; color: white; font-weight: bold; cursor: pointer; transition: transform 0.1s;">
+                        💾 AYARLARI KAYDET
+                    </button>
                 </div>
             </div>
         </div>
     </div>
+
+    <script>
+        // PID Ayarları Varsayılan Değerleri
+        const defaultPIDSettings = {
+            azKp: 1.0, azKi: 0.05, azKd: 0.1, azMaxSpeed: 90,
+            elKp: 1.2, elKi: 0.03, elKd: 0.08, elMaxSpeed: 60,
+            motorDeadzone: 0.5, motorSmoothing: 0.3, motorAccelLimit: 50, motorBrakeForce: 0.8
+        };
+
+        // PID Ayarlarını Sıfırla
+        function resetPIDSettings() {
+            document.getElementById('azKp').value = defaultPIDSettings.azKp;
+            document.getElementById('azKi').value = defaultPIDSettings.azKi;
+            document.getElementById('azKd').value = defaultPIDSettings.azKd;
+            document.getElementById('azMaxSpeed').value = defaultPIDSettings.azMaxSpeed;
+            document.getElementById('azMaxSpeedVal').textContent = defaultPIDSettings.azMaxSpeed;
+
+            document.getElementById('elKp').value = defaultPIDSettings.elKp;
+            document.getElementById('elKi').value = defaultPIDSettings.elKi;
+            document.getElementById('elKd').value = defaultPIDSettings.elKd;
+            document.getElementById('elMaxSpeed').value = defaultPIDSettings.elMaxSpeed;
+            document.getElementById('elMaxSpeedVal').textContent = defaultPIDSettings.elMaxSpeed;
+
+            document.getElementById('motorDeadzone').value = defaultPIDSettings.motorDeadzone;
+            document.getElementById('motorSmoothing').value = defaultPIDSettings.motorSmoothing;
+            document.getElementById('motorAccelLimit').value = defaultPIDSettings.motorAccelLimit;
+            document.getElementById('motorBrakeForce').value = defaultPIDSettings.motorBrakeForce;
+
+            addLog('⚙️ PID ayarları varsayılana sıfırlandı', 'info');
+        }
+
+        // PID Ayarlarını Kaydet
+        function savePIDSettings() {
+            const settings = {
+                azimuth: {
+                    kp: parseFloat(document.getElementById('azKp').value),
+                    ki: parseFloat(document.getElementById('azKi').value),
+                    kd: parseFloat(document.getElementById('azKd').value),
+                    maxSpeed: parseInt(document.getElementById('azMaxSpeed').value)
+                },
+                elevation: {
+                    kp: parseFloat(document.getElementById('elKp').value),
+                    ki: parseFloat(document.getElementById('elKi').value),
+                    kd: parseFloat(document.getElementById('elKd').value),
+                    maxSpeed: parseInt(document.getElementById('elMaxSpeed').value)
+                },
+                general: {
+                    deadzone: parseFloat(document.getElementById('motorDeadzone').value),
+                    smoothing: parseFloat(document.getElementById('motorSmoothing').value),
+                    accelLimit: parseFloat(document.getElementById('motorAccelLimit').value),
+                    brakeForce: parseFloat(document.getElementById('motorBrakeForce').value)
+                }
+            };
+
+            // Backend'e gönder
+            if (window.backend && typeof window.backend.set_pid_settings === 'function') {
+                window.backend.set_pid_settings(JSON.stringify(settings));
+            }
+
+            addLog(`✅ PID ayarları kaydedildi - Az(Kp:${settings.azimuth.kp}, Ki:${settings.azimuth.ki}, Kd:${settings.azimuth.kd}) El(Kp:${settings.elevation.kp}, Ki:${settings.elevation.ki}, Kd:${settings.elevation.kd})`, 'success');
+
+            // Görsel geri bildirim
+            const saveBtn = event.target;
+            const originalText = saveBtn.innerHTML;
+            saveBtn.innerHTML = '✅ KAYDEDİLDİ!';
+            saveBtn.style.background = 'var(--color-success)';
+            setTimeout(() => {
+                saveBtn.innerHTML = originalText;
+                saveBtn.style.background = '';
+            }, 1500);
+        }
+    </script>
     <!-- Particle Container -->
     <div class="particles-container" id="particles"></div>
 
