@@ -5,9 +5,14 @@ import threading
 from typing import Optional, List
 from ..common.interfaces import IController
 from ..common.types import SystemMode, SystemState, Detection, TargetType
+from ..config import Config
+from ..utils.logger import get_logger
 
 from .strategies.tracking_strategy import TrackingStrategy
 from .strategies.scanning_strategy import ScanningStrategy
+
+# Setup logger
+logger = get_logger(__name__)
 
 class Controller(IController):
     def __init__(self, vision_provider=None):
@@ -56,7 +61,7 @@ class Controller(IController):
         # --- SERIAL CONNECTION CONFIG ---
         # Eğer manuel port belirtilirse otomatik tarama devre dışı kalır.
         # Örn: "/dev/tty.usbmodem14201" veya "COM3"
-        self.SERIAL_PORT_MANUAL = "/dev/cu.usbmodem53946001"  # teensy portu
+        self.SERIAL_PORT_MANUAL = "COM7"  # teensy portu
         
         # --- SERIAL CONNECTION ---
         self.serial_port = None

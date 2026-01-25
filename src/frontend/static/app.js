@@ -1,0 +1,1598 @@
+// ============================================
+// GLOBAL STATE VARIABLES (HOISTED)
+// ============================================
+// Stage & Round
+const stages = ['A1', 'A2', 'A3'];
+let currentStageIndex = 0;
+let currentRound = 1;
+let score = 0;
+
+// System Status
+let systemRunning = true;
+let cameraActive = false;
+
+// Movement
+let panAngle = 0;
+let tiltAngle = 0;
+let pressedKeys = new Set();
+let movementLoopRunning = false;
+const MOVEMENT_SPEED = 1500; // (%75 Revize)
+
+// Fire Control
+let isArmed = false;
+let isFiring = false;
+let ammoCount = 150;
+const maxAmmo = 200;
+
+// Radar
+let radarActive = false;
+let hitTimeout;
+
+// Gamepad
+let gamepadConnected = false;
+let gamepadIndex = null;
+
+
+
+// Settings
+function openSettings() {
+    document.getElementById('settingsModal').classList.add('active');
+    addLog('Ayarlar paneli açıldı', 'info');
+}
+
+function closeSettings() {
+    document.getElementById('settingsModal').classList.remove('active');
+}
+
+// ============================================
+// LOG POPUP SYSTEM
+// ============================================
+let logPinned = false;
+let logTimeout = null;
+const maxLogMessages = 10;
+
+function addLog(message, type = 'info') {
+    const logMessages = document.getElementById('logMessages');
+    const logPopup = document.getElementById('logPopup');
+
+    // Create timestamp
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+
+    // Create log message element
+    const logElement = document.createElement('div');
+    logElement.className = `log-message ${type}`;
+    logElement.innerHTML = `
+                <span class="log-time">${timeStr}</span>
+                <span class="log-text">${message}</span>
+            `;
+
+    // Insert at the beginning
+    logMessages.insertBefore(logElement, logMessages.firstChild);
+
+    // Limit number of messages
+    while (logMessages.children.length > maxLogMessages) {
+        logMessages.removeChild(logMessages.lastChild);
+    }
+
+    // Show log popup
+    showLog();
+}
+
+function showLog() {
+    const logPopup = document.getElementById('logPopup');
+    logPopup.classList.add('visible');
+
+    // Clear existing timeout
+    if (logTimeout) {
+        clearTimeout(logTimeout);
+    }
+
+    // Auto-hide after 5 seconds if not pinned
+    if (!logPinned) {
+        logTimeout = setTimeout(() => {
+            hideLog();
+        }, 5000);
+    }
+}
+
+function hideLog() {
+    if (!logPinned) {
+        const logPopup = document.getElementById('logPopup');
+        logPopup.classList.remove('visible');
+    }
+}
+
+function toggleLogPin() {
+    logPinned = !logPinned;
+    const logToggle = document.querySelector('.log-toggle');
+    const logPopup = document.getElementById('logPopup');
+
+    if (logPinned) {
+        logToggle.classList.add('active');
+        logPopup.classList.add('pinned');
+        logPopup.classList.add('visible');
+        addLog('Log paneli sabitlendi', 'info');
+    } else {
+        logToggle.classList.remove('active');
+        logPopup.classList.remove('pinned');
+        addLog('Log paneli sabitleme kaldırıldı', 'info');
+        // Start auto-hide timer
+        logTimeout = setTimeout(() => {
+            hideLog();
+        }, 5000);
+    }
+}
+
+function clearLogs() {
+    const logMessages = document.getElementById('logMessages');
+    logMessages.innerHTML = '';
+    addLog('Log temizlendi', 'info');
+}
+
+// Accordion Toggle
+function toggleAccordion(header) {
+    if (!systemRunning) return; // Sistem kapalıyken çalışmaz
+
+    const item = header.parentElement;
+    const isActive = item.classList.contains('active');
+
+    // Toggle the clicked accordion
+    if (isActive) {
+        item.classList.remove('active');
+    } else {
+        item.classList.add('active');
+    }
+}
+
+// Sistem durumu kontrolü - tüm fonksiyonlar için
+function checkSystemRunning() {
+    if (!systemRunning) {
+        addLog('⚠️ Sistem kapalı! Önce sistemi başlatın.', 'error');
+        return false;
+    }
+    return true;
+}
+
+// ============================================
+// CONTROL TAB SYSTEM
+// ============================================
+let activeControlTab = 'keyboard';
+
+function switchControlTab(tabId) {
+    if (!checkSystemRunning()) return;
+
+    activeControlTab = tabId;
+
+    // Update tab buttons
+    document.querySelectorAll('.control-tab').forEach(tab => {
+        tab.classList.remove('active');
+        if (tab.dataset.tab === tabId) {
+            tab.classList.add('active');
+        }
+    });
+
+    // Update tab content
+    document.querySelectorAll('.control-tab-content').forEach(content => {
+        content.classList.remove('active');
+    });
+
+    const tabMap = {
+        'keyboard': 'tabKeyboard',
+        'screen': 'tabScreen',
+        'joystick': 'tabJoystick'
+    };
+
+    const activeTabContentId = tabMap[tabId];
+    if (activeTabContentId) {
+        document.getElementById(activeTabContentId).classList.add('active');
+    }
+
+    // Update badge
+    const badgeText = {
+        'keyboard': 'KLAVYE',
+        'screen': 'EKRAN',
+        'joystick': 'JOYSTICK'
+    };
+    document.getElementById('activeControlMethod').textContent = badgeText[tabId] || 'KLAVYE';
+
+    addLog(`Kontrol yöntemi değiştirildi: ${badgeText[tabId]}`, 'info');
+}
+
+// ============================================
+// 8-DIRECTIONAL MOVEMENT
+// ============================================
+function moveDirection(direction) {
+    if (!checkSystemRunning()) return;
+
+    const moveStep = 5;
+    let panDelta = 0;
+    let tiltDelta = 0;
+
+    switch (direction) {
+        case 'up':
+            tiltDelta = moveStep;
+            break;
+        case 'down':
+            tiltDelta = -moveStep;
+            break;
+        case 'left':
+            panDelta = -moveStep;
+            break;
+        case 'right':
+            panDelta = moveStep;
+            break;
+        case 'up-left':
+            tiltDelta = moveStep;
+            panDelta = -moveStep;
+            break;
+        case 'up-right':
+            tiltDelta = moveStep;
+            panDelta = moveStep;
+            break;
+        case 'down-left':
+            tiltDelta = -moveStep;
+            panDelta = -moveStep;
+            break;
+        case 'down-right':
+            tiltDelta = -moveStep;
+            panDelta = moveStep;
+            break;
+    }
+
+    if (panDelta !== 0) {
+        panAngle = Math.max(-180, Math.min(180, panAngle + panDelta));
+        updatePan(panAngle);
+    }
+    if (tiltDelta !== 0) {
+        tiltAngle = Math.max(-45, Math.min(90, tiltAngle + tiltDelta));
+        updateTilt(tiltAngle);
+    }
+
+    addLog(`Hareket: ${direction} (Pan: ${panAngle}°, Tilt: ${tiltAngle}°)`, 'info');
+}
+
+// ============================================
+// CONTINUOUS MOVEMENT - KEY HOLD SUPPORT (AŞAMA 1)
+// ============================================
+
+
+function startMovementLoop() {
+    if (movementLoopRunning) return;
+    movementLoopRunning = true;
+
+    function loop() {
+        if (pressedKeys.size === 0) {
+            movementLoopRunning = false;
+            // Hareketi durdur
+            if (window.backend && typeof window.backend.move_manual === 'function') {
+                window.backend.move_manual(0.0, 0.0);
+            }
+            return;
+        }
+
+        let azSpeed = 0.0;
+        let elSpeed = 0.0;
+
+        // Tuşlara göre hız hesapla (KULLANICI TALEBİ: YÖN TERSİNE ÇEVRİLDİ)
+        if (pressedKeys.has('ArrowUp')) elSpeed += 1.0;    // YUKARI -> POZİTİF
+        if (pressedKeys.has('ArrowDown')) elSpeed -= 1.0;  // AŞAĞI -> NEGATİF
+        if (pressedKeys.has('ArrowLeft')) azSpeed -= 1.0;
+        if (pressedKeys.has('ArrowRight')) azSpeed += 1.0;
+
+        // Normalize diagonal movement
+        if (azSpeed !== 0 && elSpeed !== 0) {
+            azSpeed *= 0.707; // 1/√2
+            elSpeed *= 0.707;
+        }
+
+        // Scale to motor speed
+        azSpeed *= MOVEMENT_SPEED;
+        elSpeed *= MOVEMENT_SPEED;
+
+        // Send to backend
+        if (window.backend && typeof window.backend.move_manual === 'function') {
+            window.backend.move_manual(azSpeed, elSpeed);
+            console.log('[FRONTEND] Klavye hareketi gönderildi: az=', azSpeed, 'el=', elSpeed);
+        } else {
+            console.error('[FRONTEND] Backend bağlantısı yok veya move_manual tanımlı değil!');
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    loop();
+}
+
+// Keyboard event listeners for continuous movement
+document.addEventListener('keydown', function (e) {
+    console.log('Keydown event:', e.key, 'systemRunning:', systemRunning, 'currentStage:', stages[currentStageIndex]);
+
+    if (!systemRunning) {
+        console.log('Sistem çalışmıyor, klavye devre dışı');
+        return;
+    }
+    // if (stages[currentStageIndex] !== 'A1') {
+    //     console.log('Aşama A1 değil, klavye devre dışı');
+    //     return;
+    // }
+
+    const validKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    if (!validKeys.includes(e.key)) {
+        // Fire with Space
+        if (e.key === ' ' || e.code === 'Space') {
+            e.preventDefault();
+            const fireBtn = document.getElementById('keyboardFireBtn');
+            if (fireBtn) fireBtn.classList.add('active');
+            fireWeapon();
+        }
+        return;
+    }
+
+    e.preventDefault();
+
+    // Visual feedback
+    const keyMap = {
+        'ArrowUp': 'keyUp',
+        'ArrowDown': 'keyDown',
+        'ArrowLeft': 'keyLeft',
+        'ArrowRight': 'keyRight'
+    };
+    const keyBtn = document.getElementById(keyMap[e.key]);
+    if (keyBtn) keyBtn.classList.add('active');
+
+    // Add to pressed keys (prevent repeat)
+    if (!pressedKeys.has(e.key)) {
+        pressedKeys.add(e.key);
+        console.log('Tuş eklendi:', e.key, 'pressedKeys:', Array.from(pressedKeys));
+        startMovementLoop();
+    }
+});
+
+document.addEventListener('keyup', function (e) {
+    const validKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    if (validKeys.includes(e.key)) {
+        // Remove visual feedback
+        const keyMap = {
+            'ArrowUp': 'keyUp',
+            'ArrowDown': 'keyDown',
+            'ArrowLeft': 'keyLeft',
+            'ArrowRight': 'keyRight'
+        };
+        const keyBtn = document.getElementById(keyMap[e.key]);
+        if (keyBtn) keyBtn.classList.remove('active');
+
+        // Remove from pressed keys
+        pressedKeys.delete(e.key);
+    }
+
+    // Fire button release
+    if (e.key === ' ' || e.code === 'Space') {
+        const fireBtn = document.getElementById('keyboardFireBtn');
+        if (fireBtn) fireBtn.classList.remove('active');
+    }
+});
+
+// ============================================
+// GAMEPAD API - JOYSTICK / PS5
+// ============================================
+
+
+window.addEventListener('gamepadconnected', function (e) {
+    gamepadConnected = true;
+    gamepadIndex = e.gamepad.index;
+    updateJoystickStatus(true, e.gamepad.id);
+    addLog(`🎮 Joystick bağlandı: ${e.gamepad.id}`, 'success');
+});
+
+window.addEventListener('gamepaddisconnected', function (e) {
+    gamepadConnected = false;
+    gamepadIndex = null;
+    updateJoystickStatus(false);
+    addLog('🎮 Joystick bağlantısı kesildi', 'warning');
+});
+
+function updateJoystickStatus(connected, name = '') {
+    const statusEl = document.getElementById('joystickStatus');
+    const indicatorEl = document.getElementById('joystickIndicator');
+    const dot = indicatorEl.querySelector('.indicator-dot');
+
+    if (connected) {
+        statusEl.textContent = `BAĞLI: ${name}`;
+        statusEl.classList.add('connected');
+        dot.classList.remove('searching');
+        dot.classList.add('connected');
+        indicatorEl.querySelector('span:last-child').textContent = 'Bağlı';
+    } else {
+        statusEl.textContent = 'JOYSTICK / PS5 KOLU ARANIYOR...';
+        statusEl.classList.remove('connected');
+        dot.classList.add('searching');
+        dot.classList.remove('connected');
+        indicatorEl.querySelector('span:last-child').textContent = 'Aranıyor...';
+    }
+}
+
+// Gamepad polling loop
+function pollGamepad() {
+    if (!gamepadConnected || gamepadIndex === null) {
+        requestAnimationFrame(pollGamepad);
+        return;
+    }
+
+    const gamepad = navigator.getGamepads()[gamepadIndex];
+    if (!gamepad) {
+        requestAnimationFrame(pollGamepad);
+        return;
+    }
+
+    // Left stick for movement
+    const deadzone = 0.2;
+    const lx = gamepad.axes[0]; // Left-Right
+    const ly = gamepad.axes[1]; // Up-Down
+
+    if (Math.abs(lx) > deadzone || Math.abs(ly) > deadzone) {
+        if (ly < -deadzone) moveDirection('up');
+        if (ly > deadzone) moveDirection('down');
+        if (lx < -deadzone) moveDirection('left');
+        if (lx > deadzone) moveDirection('right');
+    }
+
+    // Fire button (usually X on PS5 / A on Xbox)
+    if (gamepad.buttons[0].pressed) {
+        fireWeapon();
+    }
+
+    requestAnimationFrame(pollGamepad);
+}
+pollGamepad(); // Start polling
+
+// ============================================
+// STAGE CONTROLS VISIBILITY
+// ============================================
+function updateStageControls(stage) {
+    // Hide all stage controls
+    document.getElementById('stage1Controls').classList.add('hidden');
+    document.getElementById('stage2Controls').classList.add('hidden');
+    document.getElementById('stage3Controls').classList.add('hidden');
+
+    // Show appropriate stage controls
+    if (stage === 'A1') {
+        document.getElementById('stage1Controls').classList.remove('hidden');
+    } else if (stage === 'A2') {
+        document.getElementById('stage2Controls').classList.remove('hidden');
+    } else if (stage === 'A3') {
+        document.getElementById('stage3Controls').classList.remove('hidden');
+    }
+}
+
+// Initial log on page load
+setTimeout(() => {
+    addLog('Sistem başlatıldı', 'success');
+    addLog('Bağlantı kuruldu', 'success');
+}, 500);
+
+// Target selection
+function selectTarget(element) {
+    document.querySelectorAll('.target-card').forEach(card => {
+        card.classList.remove('selected');
+    });
+    element.classList.add('selected');
+
+    // Update HUD
+    const targetName = element.querySelector('.target-name').textContent;
+    const distance = element.querySelector('.detail-value').textContent;
+
+    document.querySelector('.hud-value.critical').textContent = targetName;
+    document.querySelectorAll('.hud-value')[0].textContent = distance;
+
+    // Log the action
+    const classification = element.classList.contains('enemy') ? 'Düşman' : 'Dost';
+    addLog(`Hedef seçildi: ${targetName} (${classification})`, element.classList.contains('enemy') ? 'warning' : 'info');
+}
+
+// Mode toggle
+function toggleMode(button) {
+    button.classList.toggle('active');
+    const modeIndicator = document.querySelector('.mode-indicator');
+
+    if (button.classList.contains('active')) {
+        modeIndicator.classList.remove('autonomous');
+        modeIndicator.classList.add('manual');
+        modeIndicator.innerHTML = '<span class="mode-icon">🎮</span><span>MANUEL</span>';
+        addLog('Mod değiştirildi: MANUEL', 'warning');
+    } else {
+        modeIndicator.classList.remove('manual');
+        modeIndicator.classList.add('autonomous');
+        modeIndicator.innerHTML = '<span class="mode-icon">🤖</span><span>OTONOM</span>';
+        addLog('Mod değiştirildi: OTONOM', 'info');
+    }
+}
+
+// Stage & Round Management
+
+
+
+
+function cycleStage() {
+    currentStageIndex = (currentStageIndex + 1) % stages.length;
+    const newStage = stages[currentStageIndex];
+    document.getElementById('stageValue').textContent = newStage;
+
+    // Phase Tracker güncelle
+    updatePhaseTracker(newStage);
+
+    // HAREKET KONTROL panelindeki stage kontrollerini güncelle
+    updateStageControls(newStage);
+
+    // Backend'e bildir
+    if (window.backend && typeof window.backend.set_stage === 'function') {
+        window.backend.set_stage(newStage);
+    }
+
+    // Visual feedback
+    addLog(`Aşama değiştirildi: ${newStage}`, 'info');
+}
+
+function updatePhaseTracker(stage) {
+    // Tüm phase-item'lardan active ve completed class'larını kaldır
+    const phaseItems = document.querySelectorAll('.phase-item');
+    phaseItems.forEach(item => {
+        item.classList.remove('active', 'completed');
+    });
+
+    // Seçilen aşamaya göre aktif yap
+    if (stage === 'A1') {
+        document.getElementById('phase1').classList.add('active');
+    } else if (stage === 'A2') {
+        document.getElementById('phase1').classList.add('completed');
+        document.getElementById('phase2').classList.add('active');
+    } else if (stage === 'A3') {
+        document.getElementById('phase1').classList.add('completed');
+        document.getElementById('phase2').classList.add('completed');
+        document.getElementById('phase3').classList.add('active');
+    }
+}
+
+// ============================================
+// STAGE 2 & 3 LOGIC
+// ============================================
+
+// updateStageControls: Aşamaya göre panel görünürlüğünü ayarlar
+function updateStageControls(stage) {
+    // Hide all stage controls safely
+    const s1 = document.getElementById('stage1Controls');
+    const s2 = document.getElementById('stage2Controls');
+    const s3 = document.getElementById('stage3Controls');
+
+    if (s1) s1.classList.add('hidden');
+    if (s2) s2.classList.add('hidden');
+    if (s3) s3.classList.add('hidden');
+
+    const modeDisplay = document.getElementById('systemModeDisplay');
+    const activeMethod = document.getElementById('activeControlMethod');
+
+    // Show appropriate stage controls
+    if (stage === 'A1') {
+        if (s1) s1.classList.remove('hidden');
+        if (activeMethod) activeMethod.textContent = 'KLAVYE';
+        // Manual Mode
+        if (modeDisplay) {
+            modeDisplay.textContent = 'MANUEL';
+            modeDisplay.style.color = 'var(--text-primary)';
+        }
+    } else if (stage === 'A2') {
+        if (s2) s2.classList.remove('hidden');
+        if (activeMethod) activeMethod.textContent = 'OTONOM';
+        // updateLiveDistance('-'); // Removed
+        // Otonom Mode
+        if (modeDisplay) {
+            modeDisplay.textContent = 'OTONOM';
+            modeDisplay.style.color = 'var(--neon-green)';
+        }
+    } else if (stage === 'A3') {
+        if (s3) s3.classList.remove('hidden');
+        if (activeMethod) activeMethod.textContent = 'SEÇİCİ';
+        // Otonom Mode
+        if (modeDisplay) {
+            modeDisplay.textContent = 'OTONOM';
+            modeDisplay.style.color = 'var(--neon-green)';
+        }
+    }
+}
+
+// Stage 2: Trigger Radar
+
+window.showHitNotification = function (targetId, distance) {
+    const notif = document.getElementById('hitNotification');
+    const details = document.getElementById('hitDetails');
+
+    if (!notif) return;
+
+    // İçeriği güncelle
+    details.textContent = `HEDEF ID: ${targetId} | MESAFE: ${distance.toFixed(1)}m`;
+
+    // Göster
+    notif.classList.add('visible');
+
+    // Varsa eski sayacı iptal et
+    if (hitTimeout) clearTimeout(hitTimeout);
+
+    // 2 saniye sonra gizle
+    hitTimeout = setTimeout(() => {
+        notif.classList.remove('visible');
+    }, 2000);
+
+    // Log ekle
+    addLog(`HEDEF VURULDU! ID: ${targetId} - Mesafe: ${distance.toFixed(1)}m`, 'success');
+};
+
+function triggerRadar() {
+    if (!checkSystemRunning()) return;
+
+    radarActive = true;
+    const radarBtn = document.querySelector('.radar-trigger-btn');
+    radarBtn.classList.add('active');
+    radarBtn.textContent = '📡 TARANIYOR...';
+
+    addLog('📡 Radar tetiklendi, otonom hedef taraması yapılıyor...', 'info');
+
+    // Simulate finding target
+    setTimeout(() => {
+        if (!radarActive) return;
+        if (!radarActive) return;
+        // const randomDist = (Math.random() * 20 + 2).toFixed(1);
+        // updateLiveDistance(randomDist); // REMOVED
+        addLog(`🎯 En yakın hedef bulundu!`, 'success');
+        radarBtn.textContent = '🔍 RADAR TETİKLE';
+        radarBtn.classList.remove('active');
+        radarActive = false;
+    }, 2000);
+}
+
+// Removed updateLiveDistance function
+
+function toggleFireMode() {
+    const modeVal = document.getElementById('fireModeValue');
+    const isAuto = modeVal.textContent === 'OTONOM';
+    modeVal.textContent = isAuto ? 'MANUEL' : 'OTONOM';
+    addLog(`Ateş modu değiştirildi: ${modeVal.textContent}`, 'info');
+}
+
+// Stage 3: Start Tracking
+let trackingActive = false;
+function startTracking() {
+    if (!checkSystemRunning()) return;
+
+    trackingActive = !trackingActive;
+    const trackBtn = document.querySelector('.tracking-btn');
+
+    if (trackingActive) {
+        trackBtn.classList.add('active');
+        trackBtn.textContent = '🛑 TAKİBİ DURDUR';
+        addLog('🎯 Hedef takibi (Start Tracking) başlatıldı.', 'success');
+    } else {
+        trackBtn.classList.remove('active');
+        trackBtn.textContent = 'TAKİBİ BAŞLAT (START TRACKING)';
+        addLog('🎯 Hedef takibi durduruldu.', 'warning');
+    }
+}
+
+function updateStage3FireMode() {
+    const mode = document.querySelector('input[name="stage3FireMode"]:checked').value;
+    const manualBtn = document.getElementById('manualFireBtn');
+
+    if (mode === 'manual') {
+        manualBtn.classList.add('visible');
+        addLog('Ateş Modu: MANUEL seçildi. ATEŞ ET butonu aktif.', 'warning');
+    } else {
+        manualBtn.classList.remove('visible');
+        addLog('Ateş Modu: OTONOM (AUTO) seçildi.', 'info');
+    }
+}
+
+function manualFire() {
+    if (!checkSystemRunning()) return;
+    addLog('🚀 MANUEL ATIŞ KOMUTU GÖNDERİLDİ!', 'error');
+    fire(); // Re-use main fire logic
+}
+
+function validateCheckboxSelection() {
+    const checkboxes = document.querySelectorAll('.target-checkbox');
+    const checkedCount = Array.from(checkboxes).filter(c => c.checked).length;
+
+    if (checkedCount > 5) {
+        addLog('⚠️ Maksimum 5 hedef tipi seçebilirsiniz!', 'warning');
+        return false;
+    }
+    if (checkedCount < 1) {
+        addLog('⚠️ En az 1 hedef tipi seçmelisiniz!', 'warning');
+        return false;
+    }
+    return true;
+}
+
+function saveTargetSettings() {
+    if (!validateCheckboxSelection()) return;
+
+    addLog('💾 Hedef konfigürasyonu kaydedildi ve uygulandı.', 'success');
+
+    // Visual feedback
+    const saveBtn = document.querySelector('.save-settings-btn');
+    const originalText = saveBtn.textContent;
+    saveBtn.textContent = '✅ KAYDEDİLDİ';
+    saveBtn.style.background = 'var(--color-success)';
+
+    setTimeout(() => {
+        saveBtn.textContent = originalText;
+        saveBtn.style.background = '';
+    }, 2000);
+}
+
+// HUD Güncelleme Fonksiyonları (Backend'den veri geldiğinde kullanılacak)
+function updateHUD(data) {
+    if (data.distance !== undefined) {
+        // HC-SR04 sensörü -1.0 döndürebilir (menzil dışı)
+        const distValue = parseFloat(data.distance);
+        let displayText = '';
+
+        if (distValue < 0) {
+            displayText = 'MENZIL DIŞI';
+            document.getElementById('hudDistance').textContent = 'Menzil Dışı';
+            document.getElementById('headerDistance').textContent = displayText;
+            document.getElementById('headerDistance').style.color = 'var(--color-critical)';
+        } else {
+            displayText = distValue.toFixed(2) + ' m';
+            document.getElementById('hudDistance').textContent = distValue.toFixed(1) + 'm';
+            document.getElementById('headerDistance').textContent = displayText;
+            // Renk kodlama: Yakın = Kırmızı, Orta = Sarı, Uzak = Yeşil
+            if (distValue < 0.5) {
+                document.getElementById('headerDistance').style.color = 'var(--color-critical)';
+            } else if (distValue < 1.0) {
+                document.getElementById('headerDistance').style.color = 'var(--color-warning)';
+            } else {
+                document.getElementById('headerDistance').style.color = 'var(--neon-green)';
+            }
+        }
+    }
+    if (data.target !== undefined) {
+        document.getElementById('hudTarget').textContent = data.target;
+    }
+    if (data.pan !== undefined) {
+        document.getElementById('hudPan').textContent = data.pan + '°';
+    }
+    if (data.tilt !== undefined) {
+        document.getElementById('hudTilt').textContent = data.tilt + '°';
+    }
+    if (data.direction !== undefined) {
+        document.getElementById('hudDirection').textContent = data.direction;
+    }
+    if (data.speed !== undefined) {
+        document.getElementById('hudSpeed').textContent = data.speed + ' km/h';
+    }
+}
+
+function clearHUD() {
+    document.getElementById('hudDistance').textContent = '-';
+    document.getElementById('hudTarget').textContent = '-';
+    document.getElementById('hudPan').textContent = '-';
+    document.getElementById('hudTilt').textContent = '-';
+    document.getElementById('hudDirection').textContent = '-';
+    document.getElementById('hudSpeed').textContent = '-';
+}
+
+// Kamera aktiflik kontrolü
+function setCameraActive(active) {
+    cameraActive = active;
+    const cameraFeed = document.querySelector('.camera-feed');
+
+    if (active) {
+        cameraFeed.classList.add('camera-active');
+        addLog('📷 Kamera bağlantısı sağlandı', 'success');
+    } else {
+        cameraFeed.classList.remove('camera-active');
+        clearHUD();
+        addLog('📷 Kamera bağlantısı kesildi', 'warning');
+    }
+}
+
+function cycleRound() {
+    currentRound = (currentRound % 4) + 1; // Cycles 1 -> 2 -> 3 -> 4 -> 1
+    /*
+    document.getElementById('roundValue').textContent = currentRound;
+    */
+    // Visual feedback
+    addLog(`Tur değiştirildi: ${currentRound}`, 'info');
+}
+
+function updateScore(points) {
+    // Removed score animation logic as score element is gone
+    /*
+    const scoreElement = document.getElementById('scoreValue');
+    if(!scoreElement) return;
+
+    const targetScore = score + points; // Hedeflenen puan
+
+    // Basit animasyonlu artış
+    const interval = setInterval(() => {
+        if (score < targetScore) {
+            score += Math.ceil((targetScore - score) / 5); // Kademeli artış
+            if (score > targetScore) score = targetScore;
+            scoreElement.textContent = score;
+        } else {
+            clearInterval(interval);
+            // Puan artış efekti
+            scoreElement.style.transform = 'scale(1.2)';
+            scoreElement.style.textShadow = '0 0 15px var(--color-success)';
+            setTimeout(() => {
+                scoreElement.style.transform = 'scale(1)';
+                scoreElement.style.textShadow = 'none';
+            }, 300);
+        }
+    }, 30);
+    */
+    score += points; // Just update internal variable
+}
+
+// Fire action
+function fire() {
+    const fireBtn = document.querySelector('.fire-btn');
+
+    // Button Animation
+    fireBtn.style.transform = 'scale(0.95)';
+    fireBtn.style.boxShadow = '0 0 40px rgba(255, 59, 59, 0.9)';
+
+    // Sound Effect Simulation (Log)
+    // addLog('Ateşlendi!', 'error');
+
+    setTimeout(() => {
+        fireBtn.style.transform = '';
+        fireBtn.style.boxShadow = '';
+    }, 200);
+
+    // Logic for Hit and Score
+    const selectedCard = document.querySelector('.target-card.selected');
+
+    if (selectedCard) {
+        const targetName = selectedCard.querySelector('.target-name').textContent.toUpperCase();
+        const distanceText = selectedCard.querySelector('.detail-value').textContent;
+        const distance = parseFloat(distanceText);
+        const stage = stages[currentStageIndex];
+
+        let totalPoints = 0;
+
+        if (stage === 'A1') {
+            // A1 Puanlama: Yakın (0-5km): 5, Orta (5-10km): 10, Uzun (10km+): 20
+            if (distance <= 5) totalPoints = 5;
+            else if (distance <= 10) totalPoints = 10;
+            else totalPoints = 20;
+
+            addLog(`🎯 A1 İMHA: ${targetName} (${distance}km) -> +${totalPoints} Puan`, 'success');
+        }
+        else if (stage === 'A2') {
+            // A2 Puanlama: 1 hedef: 5, 2 hedef: 15, 3 hedef: 30 (tur başına toplam)
+            // NOT: Tur başına biriktirmeli bir mantık
+            if (typeof hitsInRound === 'undefined') window.hitsInRound = 0;
+            window.hitsInRound++;
+
+            if (window.hitsInRound === 1) totalPoints = 5;
+            else if (window.hitsInRound === 2) totalPoints = 10; // 5 + 10 = 15 total
+            else if (window.hitsInRound === 3) totalPoints = 15; // 15 + 15 = 30 total
+            else totalPoints = 5; // Extra targets?
+
+            addLog(`🎯 A2 İMHA: Tur ${currentRound}, Hedef #${window.hitsInRound} -> +${totalPoints} Puan`, 'success');
+        }
+        else if (stage === 'A3') {
+            // A3 Puanlama: F16: 30, Helikopter/Füze: 15, İHA: 10
+            if (targetName.includes('F16')) totalPoints = 30;
+            else if (targetName.includes('HELİKOPTER') || targetName.includes('FÜZE') || targetName.includes('ROCKET')) totalPoints = 15;
+            else if (targetName.includes('İHA') || targetName.includes('UAV')) totalPoints = 10;
+            else totalPoints = 10;
+
+            addLog(`🎯 A3 İMHA: ${targetName} -> +${totalPoints} Puan`, 'success');
+        }
+
+        updateScore(totalPoints);
+
+        // Visual feedback on selected target box in camera
+        // Since we don't have a direct link between list and camera boxes in this prototype yet, 
+        // we'll flash all 'selected' boxes or the generic center.
+        const visualTarget = document.querySelector('.target-box.selected');
+        if (visualTarget) {
+            visualTarget.style.border = '2px solid #fff';
+            visualTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.5)';
+            setTimeout(() => {
+                visualTarget.style.border = '';
+                visualTarget.style.backgroundColor = '';
+            }, 200);
+        }
+
+    } else {
+        addLog('ATEŞ BAŞARISIZ! (Hedef Kilitlenmedi)', 'warning');
+    }
+}
+
+// Next target selection
+let currentTargetIndex = 0;
+function nextTarget() {
+    const targets = document.querySelectorAll('.target-card');
+    currentTargetIndex = (currentTargetIndex + 1) % targets.length;
+    selectTarget(targets[currentTargetIndex]);
+    addLog(`Sonraki hedefe geçildi (${currentTargetIndex + 1}/${targets.length})`, 'info');
+}
+
+// System Start/Stop Toggle
+
+
+function toggleSystem() {
+    systemRunning = !systemRunning;
+    const btn = document.getElementById('startStopBtn');
+    const appContainer = document.querySelector('.app-container');
+    const connectionDot = document.getElementById('connectionDot');
+    const connectionText = document.getElementById('connectionText');
+
+    if (systemRunning) {
+        // Start system
+        btn.classList.remove('stopped');
+        btn.classList.add('running');
+        btn.innerHTML = 'AŞAMA<br>DURDUR';
+        appContainer.classList.remove('system-stopped');
+
+        // Bağlantı durumunu güncelle - Yeşil
+        connectionDot.classList.remove('disconnected');
+        connectionDot.classList.add('connected');
+        connectionText.textContent = 'Bağlı';
+
+        // Footer güncelle
+        const footerStatus = document.getElementById('footerFireStatus');
+        if (footerStatus) {
+            footerStatus.className = 'footer-fire-status ready';
+            footerStatus.textContent = 'AŞAMA ÇALIŞIYOR';
+        }
+
+        addLog('✅ Sistem başlatıldı', 'success');
+    } else {
+        // Stop system
+        btn.classList.remove('running');
+        btn.classList.add('stopped');
+        btn.innerHTML = 'AŞAMA<br>BAŞLAT';
+        appContainer.classList.add('system-stopped');
+
+        // Bağlantı durumunu güncelle - Kırmızı
+        connectionDot.classList.remove('connected');
+        connectionDot.classList.add('disconnected');
+        connectionText.textContent = 'Bağlantı Sorunu';
+
+        // Footer güncelle
+        const footerStatus = document.getElementById('footerFireStatus');
+        if (footerStatus) {
+            footerStatus.className = 'footer-fire-status standby';
+            footerStatus.textContent = 'AŞAMA DURDURULDU';
+        }
+
+        addLog('⛔ Sistem durduruldu', 'error');
+    }
+}
+
+
+
+// Simulate moving targets
+function animateTargets() {
+    const targets = document.querySelectorAll('.target-box');
+    targets.forEach((target, index) => {
+        const currentLeft = parseFloat(target.style.left);
+        const movement = Math.sin(Date.now() / 1000 + index) * 0.1;
+        // Subtle movement simulation
+    });
+}
+
+// Accordion Toggle
+function toggleAccordion(header) {
+    if (!systemRunning) return; // Sistem kapalıyken çalışmaz
+
+    const item = header.parentElement;
+    const isActive = item.classList.contains('active');
+    const sidePanel = document.querySelector('.side-panel');
+    const backBtn = document.querySelector('.panel-back-btn');
+    const activeTitleSpan = backBtn.querySelector('.panel-active-title');
+
+    // Deactivate all first
+    document.querySelectorAll('.accordion-item').forEach(el => el.classList.remove('active'));
+
+    if (!isActive) {
+        // Activate the clicked item
+        item.classList.add('active');
+
+        // Enable Focus Mode (Expand Full Height)
+        sidePanel.classList.add('expanded-mode');
+
+        // Show Back Button with Title
+        const title = header.querySelector('.accordion-title').innerText;
+        activeTitleSpan.textContent = " - " + title;
+        backBtn.classList.add('visible');
+
+        // addLog(`${title} paneli açıldı (Odak Modu)`, 'info');
+    } else {
+        // If clicking an already active item? 
+        // In Focus Mode, maybe we ignore double click or it just stays open.
+        // Or maybe we treat it as close? Let's treat as stay open for now or reset?
+        // Standard behavior: clicking header again usually collapses.
+        resetPanel();
+    }
+}
+
+// Reset Panel (Back to List View)
+function resetPanel() {
+    const sidePanel = document.querySelector('.side-panel');
+    const backBtn = document.querySelector('.panel-back-btn');
+
+    // Disable Focus Mode
+    sidePanel.classList.remove('expanded-mode');
+    backBtn.classList.remove('visible');
+
+    // Collapse all items? Or keep separate state?
+    // "Gathered into single button" implies list view when reset.
+    document.querySelectorAll('.accordion-item').forEach(el => el.classList.remove('active'));
+
+    // Open default? Maybe just collapse all.
+    // addLog('Panel liste görünümüne döndü', 'info');
+}
+
+setInterval(animateTargets, 50);
+
+// ============================================
+// MOVEMENT CONTROL FUNCTIONS
+// ============================================
+
+
+function updatePan(value) {
+    panAngle = parseInt(value);
+    document.getElementById('panValue').textContent = panAngle + '°';
+    document.getElementById('sliderPan').value = panAngle;
+    document.getElementById('spinboxPan').value = panAngle;
+    addLog(`Pan açısı: ${panAngle}°`, 'info');
+}
+
+function updateTilt(value) {
+    tiltAngle = parseInt(value);
+    document.getElementById('tiltValue').textContent = tiltAngle + '°';
+    document.getElementById('sliderTilt').value = tiltAngle;
+    document.getElementById('spinboxTilt').value = tiltAngle;
+    addLog(`Tilt açısı: ${tiltAngle}°`, 'info');
+}
+
+function moveUp() {
+    tiltAngle = Math.min(tiltAngle + 5, 90);
+    updateTilt(tiltAngle);
+    addLog('Yukarı hareket', 'info');
+}
+
+function moveDown() {
+    tiltAngle = Math.max(tiltAngle - 5, -45);
+    updateTilt(tiltAngle);
+    addLog('Aşağı hareket', 'info');
+}
+
+function moveLeft() {
+    panAngle = Math.max(panAngle - 5, -180);
+    updatePan(panAngle);
+    addLog('Sola hareket', 'info');
+}
+
+function moveRight() {
+    panAngle = Math.min(panAngle + 5, 180);
+    updatePan(panAngle);
+    addLog('Sağa hareket', 'info');
+}
+
+function centerPosition() {
+    panAngle = 0;
+    tiltAngle = 0;
+    updatePan(0);
+    updateTilt(0);
+    addLog('Merkez pozisyona gidiliyor (0°, 0°)', 'success');
+}
+
+function stopMovement() {
+    addLog('Hareket durduruldu', 'warning');
+}
+
+// ============================================
+// FIRE CONTROL FUNCTIONS
+// ============================================
+
+
+function fireWeapon() {
+    if (!isArmed) {
+        addLog('⚠️ Sistem armed değil! Önce sistemi hazırlayın.', 'warning');
+        return;
+    }
+    if (ammoCount <= 0) {
+        addLog('⛔ Mühimmat yok!', 'error');
+        return;
+    }
+
+    isFiring = true;
+    ammoCount--;
+
+    // Increment Destroyed Counter Logic
+    const counterEl = document.getElementById('destroyedCounter');
+    let currentCount = parseInt(counterEl.textContent) || 0;
+    currentCount++;
+    counterEl.textContent = currentCount;
+
+    updateFireStatus();
+    addLog('🔥 ATEŞ!', 'error');
+
+    // Visual feedback
+    const btn = document.getElementById('btnFire');
+    btn.style.transform = 'scale(0.95)';
+    setTimeout(() => {
+        btn.style.transform = '';
+        isFiring = false;
+        updateFireStatus();
+    }, 200);
+}
+
+// ============================================
+// USER REQUESTS: NEW FUNCTIONS
+// ============================================
+
+// Maintenance Timer Logic
+let maintenanceInterval = null;
+let maintenanceSeconds = 0; // Starts at 00:00
+
+function toggleMaintenanceTimer() {
+    const btn = document.getElementById('btnStartMaintenance');
+    const timerEl = document.getElementById('maintenanceTimer');
+
+    if (maintenanceInterval) {
+        // Stop it
+        clearInterval(maintenanceInterval);
+        maintenanceInterval = null;
+        btn.textContent = 'DEVAM ET';
+        addLog('Bakım sayacı durduruldu.', 'warning');
+    } else {
+        // Start it
+        btn.textContent = 'DURDUR';
+        addLog('Bakım sayacı başlatıldı.', 'success');
+
+        maintenanceInterval = setInterval(() => {
+            maintenanceSeconds++;
+            const mins = Math.floor(maintenanceSeconds / 60);
+            const secs = maintenanceSeconds % 60;
+            timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }, 1000);
+    }
+}
+
+// Save Min Distance Logic
+function saveMinDistance() {
+    const val = document.getElementById('minFireDistance').value;
+    addLog(`💾 Min Atış Mesafesi (${val}m) kaydedildi.`, 'success');
+
+    // Visual feedback on button
+    const btn = document.querySelector('.btn-mini-save');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '✅';
+    setTimeout(() => {
+        btn.innerHTML = originalText;
+    }, 1500);
+}
+
+// Joystick Status Update (Simulated)
+setTimeout(() => {
+    const jsStatus = document.getElementById('joystickStatus');
+    const jsIndicator = document.getElementById('joystickIndicator');
+    if (jsStatus && jsIndicator) {
+        jsStatus.textContent = "JOYSTICK BAĞLANDI (DualSense)";
+        jsStatus.style.color = "var(--color-success)";
+        jsIndicator.innerHTML = '<span class="indicator-dot connected"></span><span>Bağlı</span>';
+        addLog('🎮 Joystick bağlantısı algılandı: DualSense Wireless Controller', 'success');
+    }
+}, 5000); // Simulate connection after 5s
+
+// Ensure Log for Every Interaction (Global Handler or Specifics)
+// Adding explicit logs to commonly used functions if missing
+
+function moveDirection(dir) {
+    if (!checkSystemRunning()) return;
+
+    const moveStep = 5;
+    let azSpeed = 0;
+    let elSpeed = 0;
+
+    switch (dir) {
+        case 'up': elSpeed = -1.0; break;         // TERS ÇEVRİLDİ
+        case 'down': elSpeed = 1.0; break;        // TERS ÇEVRİLDİ
+        case 'left': azSpeed = -1.0; break;
+        case 'right': azSpeed = 1.0; break;
+        case 'up-left': azSpeed = -0.7; elSpeed = -0.7; break;  // TERS
+        case 'up-right': azSpeed = 0.7; elSpeed = -0.7; break;   // TERS
+        case 'down-left': azSpeed = -0.7; elSpeed = 0.7; break;  // TERS
+        case 'down-right': azSpeed = 0.7; elSpeed = 0.7; break;  // TERS
+    }
+
+    // Send to backend
+    if (window.backend && typeof window.backend.move_manual === 'function') {
+        window.backend.move_manual(azSpeed, elSpeed);
+    }
+
+    addLog(`Yön butonu tıklandı: ${dir} (Az: ${azSpeed}, El: ${elSpeed})`, 'info');
+}
+
+
+function stopFire() {
+    isFiring = false;
+    if (window.backend && typeof window.backend.stop_fire === 'function') {
+        window.backend.stop_fire();
+        addLog('⚠️ Ateş kesildi!', 'warning');
+    }
+    updateFireStatus(false);
+}
+
+function armSystem() {
+    isArmed = true;
+    updateFireStatus();
+    addLog('✅ Sistem ARMED - Ateşe hazır', 'success');
+}
+
+function disarmSystem() {
+    isArmed = false;
+    isFiring = false;
+    updateFireStatus();
+    addLog('🔒 Sistem DISARMED - Güvenli', 'info');
+}
+
+function updateFireStatus() {
+    const fireStatus = document.getElementById('lblFireStatus');
+    const armStatus = document.getElementById('lblArmStatus');
+    const ammoStatus = document.getElementById('lblAmmoStatus');
+
+    const footerStatus = document.getElementById('footerFireStatus');
+
+    // Fire status
+    if (isFiring) {
+        fireStatus.textContent = 'ATEŞLENİYOR';
+        fireStatus.className = 'status-item-value status-firing';
+        if (footerStatus) {
+            footerStatus.textContent = 'ATEŞ EDİLİYOR';
+            footerStatus.className = 'footer-fire-status firing';
+        }
+    } else if (isArmed) {
+        fireStatus.textContent = 'HAZIR';
+        fireStatus.className = 'status-item-value status-ready';
+        if (footerStatus) {
+            footerStatus.textContent = 'SİSTEM HAZIR';
+            footerStatus.className = 'footer-fire-status ready';
+        }
+    } else {
+        fireStatus.textContent = 'GÜVENLİ';
+        fireStatus.className = 'status-item-value status-safe';
+        if (footerStatus) {
+            footerStatus.textContent = 'SİSTEM DURDU';
+            footerStatus.className = 'footer-fire-status stopped';
+        }
+    }
+
+    // Arm status
+    if (isArmed) {
+        armStatus.textContent = 'ARMED';
+        armStatus.className = 'status-item-value status-armed';
+    } else {
+        armStatus.textContent = 'DISARMED';
+        armStatus.className = 'status-item-value status-disarmed';
+    }
+
+    // Ammo status
+    ammoStatus.textContent = `${ammoCount} / ${maxAmmo}`;
+}
+
+// ============================================
+// VIDEO AND TELEMETRY UPDATE FUNCTIONS (Called by Python Backend)
+// ============================================
+
+// Track camera state to avoid log spam
+let cameraWasActive = false;
+
+// Function to update video frame from base64 JPEG data
+window.updateVideoFrame = function (b64) {
+    // Only log once when camera first becomes active
+    if (!cameraWasActive) {
+        setCameraActiveInternal(true);
+        cameraWasActive = true;
+    }
+
+    let img = document.getElementById('videoFrame');
+    if (!img) {
+        const container = document.querySelector('.camera-feed');
+        if (container) {
+            img = document.createElement('img');
+            img.id = 'videoFrame';
+            img.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; pointer-events:none;';
+            container.prepend(img);
+        }
+    }
+    if (img) {
+        // SMOOTH UPDATE: Preload image before displaying to prevent flicker
+        const newSrc = 'data:image/jpeg;base64,' + b64;
+
+        // If image already has content, preload in background
+        if (img.src && img.src.length > 0) {
+            const tempImg = new Image();
+            tempImg.onload = function () {
+                img.src = newSrc;
+            };
+            tempImg.src = newSrc;
+        } else {
+            // First frame, set directly
+            img.src = newSrc;
+        }
+    }
+};
+
+// Internal camera active (no log spam)
+function setCameraActiveInternal(active) {
+    cameraActive = active;
+    const cameraFeed = document.querySelector('.camera-feed');
+    if (active) {
+        cameraFeed.classList.add('camera-active');
+        addLog('📷 Kamera bağlantısı sağlandı', 'success');
+    } else {
+        cameraFeed.classList.remove('camera-active');
+        clearHUD();
+        addLog('📷 Kamera bağlantısı kesildi', 'warning');
+        cameraWasActive = false;
+    }
+}
+
+// Function to update telemetry (pan, tilt, distance) from backend
+window.updateTelemetry = function (az, el, dist) {
+    updateHUD({
+        pan: az.toFixed(1),
+        tilt: el.toFixed(1),
+        distance: dist.toFixed(1)
+    });
+    panAngle = az;
+    tiltAngle = el;
+};
+
+
+// Function to Draw YOLO Detections overlay AND Update Side Panel List
+window.updateDetections = function (detections) {
+    // 1. Draw Overlays
+    let overlayContainer = document.getElementById('detectionOverlay');
+    if (!overlayContainer) {
+        const cameraFeed = document.querySelector('.camera-feed');
+        if (cameraFeed) {
+            overlayContainer = document.createElement('div');
+            overlayContainer.id = 'detectionOverlay';
+            overlayContainer.style.cssText = 'position:absolute; inset:0; pointer-events:none; z-index:2; overflow:hidden;';
+            cameraFeed.appendChild(overlayContainer);
+        }
+    }
+
+    if (overlayContainer) {
+        overlayContainer.innerHTML = '';
+        // const frameW = 640; // Removed, using normalized coords
+        // const frameH = 480;
+
+        detections.forEach(det => {
+            // Backend artık normalize (0.0 - 1.0) gönderiyor
+            const [nx1, ny1, nx2, ny2] = det.bbox;
+
+            const left = nx1 * 100;
+            const top = ny1 * 100;
+            const width = (nx2 - nx1) * 100;
+            const height = (ny2 - ny1) * 100;
+
+            const box = document.createElement('div');
+            box.className = 'detection-box';
+            let colorClass = 'unknown';
+            if (det.class_name === 'F16' || det.class_name === 'HELICOPTER') colorClass = 'enemy';
+            else if (det.class_name === 'ALLY_PLANE') colorClass = 'friend';
+
+            box.style.cssText = `
+                        position: absolute;
+                        left: ${left}%;
+                        top: ${top}%;
+                        width: ${width}%;
+                        height: ${height}%;
+                        border: 2px solid ${colorClass === 'enemy' ? '#FF3B3B' : (colorClass === 'friend' ? '#00FF00' : '#FFFF00')};
+                        box-shadow: 0 0 10px ${colorClass === 'enemy' ? 'rgba(255,59,59,0.5)' : 'rgba(255,255,0,0.5)'};
+                        display: flex;
+                        align-items: flex-start;
+                        justify-content: flex-start;
+                    `;
+
+            const label = document.createElement('span');
+            label.textContent = `${det.class_name} (${(det.confidence * 100).toFixed(0)}%)`;
+            label.style.cssText = `
+                        background: ${colorClass === 'enemy' ? '#FF3B3B' : (colorClass === 'friend' ? '#00FF00' : '#FFFF00')};
+                        color: black;
+                        font-size: 10px;
+                        font-weight: bold;
+                        padding: 2px 4px;
+                        margin-top: -16px; 
+                    `;
+
+            box.appendChild(label);
+            overlayContainer.appendChild(box);
+        });
+    }
+
+    // 2. Update Side Panel List
+    const targetListContent = document.querySelector('.target-list-content');
+    if (targetListContent) {
+        targetListContent.innerHTML = '';
+
+        // Update badge count
+        const badge = document.getElementById('targetCountBadge');
+        if (badge) badge.textContent = detections.length;
+
+        if (detections.length === 0) {
+            targetListContent.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
+        } else {
+            detections.forEach(det => {
+                const card = document.createElement('div');
+                let isEnemy = (det.class_name === 'F16' || det.class_name === 'HELICOPTER' || det.class_name === 'ROCKET' || det.class_name === 'UAV');
+                let isFriend = (det.class_name === 'ALLY_PLANE');
+
+                card.className = `target-card ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}`;
+                card.onclick = function () { selectTargetWithBackend(det.id || 0); }; // Assuming ID logic
+
+                // Icon mapping
+                let icon = '❓';
+                if (det.class_name === 'F16') icon = '✈️';
+                else if (det.class_name === 'HELICOPTER') icon = '🚁';
+                else if (det.class_name === 'ROCKET') icon = '🚀';
+                else if (det.class_name === 'UAV') icon = '🛸';
+
+                card.innerHTML = `
+                            <div class="target-card-header">
+                                <div class="target-type">
+                                    <span class="target-icon">${icon}</span>
+                                    <span class="target-name">${det.class_name}</span>
+                                </div>
+                                <span class="target-badge ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}">${isEnemy ? 'DÜŞMAN' : (isFriend ? 'DOST' : 'BİLİNMİYOR')}</span>
+                            </div>
+                            <div class="target-card-details">
+                                <div class="target-detail">
+                                    <span class="detail-label">Güven</span>
+                                    <span class="detail-value">%${(det.confidence * 100).toFixed(0)}</span>
+                                </div>
+                                <div class="target-detail">
+                                    <span class="detail-label">ID</span>
+                                    <span class="detail-value">#${det.track_id || '-'}</span>
+                                </div>
+                            </div>
+                        `;
+                targetListContent.appendChild(card);
+            });
+        }
+    }
+};
+
+// ============================================
+// QWEBCHANNEL BACKEND INTEGRATION
+// ============================================
+
+function toggleSystemWithBackend() {
+    if (window.backend && typeof window.backend.toggle_system === 'function') {
+        window.backend.toggle_system(!systemRunning);
+    }
+    toggleSystem();
+}
+
+function toggleModeWithBackend(button) {
+    if (window.backend && typeof window.backend.set_mode === 'function') {
+        toggleMode(button);
+        const isManual = button.classList.contains('active');
+        window.backend.set_mode(isManual ? 'MANUAL' : 'AUTONOMOUS');
+    } else {
+        toggleMode(button);
+    }
+}
+
+// --- ADDED MISSING BINDINGS ---
+function selectTargetWithBackend(targetId) {
+    if (window.backend && typeof window.backend.select_target === 'function') {
+        window.backend.select_target(targetId);
+    }
+    // UI visual selection logic if exists
+    // selectTarget(targetId); // Assuming UI logic handles this or waits for backend confirmation
+}
+
+function fireWeaponWithBackend() {
+    // Call the existing fireWeapon which is already patched to call backend
+    if (!checkSystemRunning()) return;
+    fireWeapon();
+    if (window.backend && typeof window.backend.fire_weapon === 'function') {
+        window.backend.fire_weapon();
+    }
+    // Force update
+    updateFireStatus(true);
+}
+
+function armSystemWithBackend() {
+    if (window.backend && typeof window.backend.arm === 'function') {
+        window.backend.arm();
+    }
+    armSystem(); // update UI
+}
+
+function disarmSystemWithBackend() {
+    if (window.backend && typeof window.backend.disarm === 'function') {
+        window.backend.disarm();
+    }
+    disarmSystem(); // update UI
+}
+
+// Overwrite movement functions to use backend
+const originalMoveUp = moveUp;
+moveUp = function () {
+    if (window.backend && typeof window.backend.move_manual === 'function') {
+        // Klavye ile uyumlu: Yukarı = +1.0
+        window.backend.move_manual(0.0, 1.0);
+    }
+    originalMoveUp();
+}
+
+const originalMoveDown = moveDown;
+moveDown = function () {
+    if (window.backend && typeof window.backend.move_manual === 'function') {
+        // Klavye ile uyumlu: Aşağı = -1.0
+        window.backend.move_manual(0.0, -1.0);
+    }
+    originalMoveDown();
+}
+
+const originalMoveLeft = moveLeft;
+moveLeft = function () {
+    if (window.backend && typeof window.backend.move_manual === 'function') {
+        window.backend.move_manual(-1.0, 0.0);
+    }
+    originalMoveLeft();
+}
+
+const originalMoveRight = moveRight;
+moveRight = function () {
+    if (window.backend && typeof window.backend.move_manual === 'function') {
+        window.backend.move_manual(1.0, 0.0);
+    }
+    originalMoveRight();
+}
+
+// Fire Integration
+const originalFireWeapon = fireWeapon;
+fireWeapon = function () {
+    if (window.backend && typeof window.backend.fire === 'function') {
+        window.backend.fire();
+    }
+    originalFireWeapon();
+}
+
+// Center Position Integration
+const originalCenterPosition = centerPosition;
+centerPosition = function () {
+    if (window.backend && typeof window.backend.stop_manual_move === 'function') {
+        window.backend.stop_manual_move();
+    }
+    originalCenterPosition();
+}
+
+// Arm/Disarm Integration
+const originalArmSystem = armSystem;
+armSystem = function () {
+    if (window.backend && typeof window.backend.arm === 'function') {
+        window.backend.arm();
+    }
+    originalArmSystem();
+}
+
+const originalDisarmSystem = disarmSystem;
+disarmSystem = function () {
+    if (window.backend && typeof window.backend.disarm === 'function') {
+        window.backend.disarm();
+    }
+    originalDisarmSystem();
+}

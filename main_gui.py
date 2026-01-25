@@ -8,7 +8,7 @@ sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
 from src.frontend.web_main_window import WebMainWindow
 
 # Global Exception Handler
-def exception_hook(exctype, value, traceback):x
+def exception_hook(exctype, value, traceback):
     print("CRITICAL ERROR: Uncaught Exception!")
     print(f"Type: {exctype}")
     print(f"Value: {value}")
