@@ -61,8 +61,8 @@ class VisionWorker(QThread):
                     import traceback
                     traceback.print_exc()
 
-                # Cap frame rate - daha uzun sleep (daha az CPU)
-                self.msleep(33) # ~30 FPS (33ms = 30 FPS)
+                # WINDOWS FIX: Balanced frame rate (25 FPS = 40ms)
+                self.msleep(40) # ~25 FPS - balanced: smoother than 20, safer than 30
 
         finally:
             print(f"[VisionWorker] Thread Exiting. Running Flag: {self._running}")

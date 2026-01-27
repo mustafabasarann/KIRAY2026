@@ -74,7 +74,16 @@ class WebMainWindow(QMainWindow):
         layout = QVBoxLayout(self.central_widget)
         layout.setContentsMargins(0, 0, 0, 0)
         
+        # WINDOWS FIX: Enable hardware acceleration and optimize rendering
+        from PySide6.QtWebEngineCore import QWebEngineSettings
+        
         self.web_view = QWebEngineView()
+        
+        # Enable hardware acceleration for smoother rendering
+        settings = self.web_view.settings()
+        settings.setAttribute(QWebEngineSettings.WebAttribute.Accelerated2dCanvasEnabled, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, True)
+        
         layout.addWidget(self.web_view)
         
         # index.html dosyasının yolunu bul
@@ -99,25 +108,40 @@ class WebMainWindow(QMainWindow):
     @Slot(QImage)
     def _on_frame_ready(self, frame: QImage):
         """VisionWorker'dan gelen frame'i JavaScript'e base64 olarak gönder"""
-        # QImage'i JPEG formatında byte array'e dönüştür
-        from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+        # Windows-specific throttling: Skip frames if previous one is still processing
+        if hasattr(self, '_frame_processing') and self._frame_processing:
+            return  # Skip this frame - previous frame still being sent
         
-        buffer = QByteArray()
-        buf = QBuffer(buffer)
-        buf.open(QIODevice.WriteOnly)
+        self._frame_processing = True
         
-        # RGB formatına dönüştür (gerekirse)
-        if frame.format() != QImage.Format_RGB888:
-            frame = frame.convertToFormat(QImage.Format_RGB888)
-        
-        frame.save(buf, "JPEG", 80)  # 80% quality
-        
-        # Base64 encode
-        b64_data = base64.b64encode(buffer.data()).decode('utf-8')
-        
-        # JavaScript'e gönder
-        js_code = f"if(window.updateVideoFrame) window.updateVideoFrame('{b64_data}');"
-        self.web_view.page().runJavaScript(js_code)
+        try:
+            # QImage'i JPEG formatında byte array'e dönüştür
+            from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+            
+            buffer = QByteArray()
+            buf = QBuffer(buffer)
+            buf.open(QIODevice.WriteOnly)
+            
+            # RGB formatına dönüştür (gerekirse)
+            if frame.format() != QImage.Format_RGB888:
+                frame = frame.convertToFormat(QImage.Format_RGB888)
+            
+            # WINDOWS FIX: Lower quality for faster encoding (reduces tearing)
+            frame.save(buf, "JPEG", 60)  # 60% quality (was 80%)
+            
+            # Base64 encode
+            b64_data = base64.b64encode(buffer.data()).decode('utf-8')
+            
+            # JavaScript'e gönder - async to avoid blocking
+            js_code = f"if(window.updateVideoFrame) window.updateVideoFrame('{b64_data}');"
+            self.web_view.page().runJavaScript(js_code, lambda _: self._on_frame_sent())
+        except Exception as e:
+            print(f"[Frame Update Error] {e}")
+            self._frame_processing = False
+    
+    def _on_frame_sent(self):
+        """Called when JavaScript finishes processing the frame"""
+        self._frame_processing = False
     
     @Slot(list)
     def _on_detections_ready(self, detections: list):

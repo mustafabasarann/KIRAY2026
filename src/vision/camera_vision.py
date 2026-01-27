@@ -171,7 +171,15 @@ class CameraVisionProvider(IVisionProvider):
             if len(results) > 0 and len(results[0].boxes) > 0:
                  print(f"[Vision DEBUG] Raw Detections Found: {len(results[0].boxes)}")
                  for i, box in enumerate(results[0].boxes):
-                     print(f"  - Box {i}: Conf={float(box.conf[0]):.4f}, Cls={int(box.cls[0])}")
+                     # Extract tracking ID for debug output
+                     track_id = -1
+                     try:
+                         if getattr(box, "id", None) is not None:
+                             track_id = int(box.id[0]) if hasattr(box.id, "__len__") else int(box.id)
+                     except Exception:
+                         track_id = -1
+                     
+                     print(f"  - Box {i}: Conf={float(box.conf[0]):.4f}, Cls={int(box.cls[0])}, TrackID={track_id}")
             else:
                  # Çok sık spam yapmaması için her 30 framede bir basabiliriz veya şimdilik her frame basalım debug için
                  # print("[Vision DEBUG] No detections.")

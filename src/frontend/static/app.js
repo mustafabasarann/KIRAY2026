@@ -112,15 +112,13 @@ function toggleLogPin() {
         logToggle.classList.add('active');
         logPopup.classList.add('pinned');
         logPopup.classList.add('visible');
-        addLog('Log paneli sabitlendi', 'info');
     } else {
         logToggle.classList.remove('active');
         logPopup.classList.remove('pinned');
-        addLog('Log paneli sabitleme kaldırıldı', 'info');
-        // Start auto-hide timer
-        logTimeout = setTimeout(() => {
-            hideLog();
-        }, 5000);
+        if (logTimeout) {
+            clearTimeout(logTimeout);
+        }
+        logPopup.classList.remove('visible');
     }
 }
 
@@ -1308,7 +1306,8 @@ window.updateVideoFrame = function (b64) {
         if (container) {
             img = document.createElement('img');
             img.id = 'videoFrame';
-            img.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; pointer-events:none;';
+            // WINDOWS TEARING FIX: Add will-change to force GPU layer
+            img.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; pointer-events:none; will-change:transform; transform:translateZ(0);';
             container.prepend(img);
         }
     }
@@ -1405,14 +1404,18 @@ window.updateDetections = function (detections) {
                     `;
 
             const label = document.createElement('span');
-            label.textContent = `${det.class_name} (${(det.confidence * 100).toFixed(0)}%)`;
+            // Add tracking ID to label
+            const trackIdText = det.id >= 0 ? `ID:${det.id} ` : '';
+            label.textContent = `${trackIdText}${det.class_name} (${(det.confidence * 100).toFixed(0)}%)`;
             label.style.cssText = `
                         background: ${colorClass === 'enemy' ? '#FF3B3B' : (colorClass === 'friend' ? '#00FF00' : '#FFFF00')};
                         color: black;
-                        font-size: 10px;
+                        font-size: 11px;
                         font-weight: bold;
-                        padding: 2px 4px;
-                        margin-top: -16px; 
+                        padding: 2px 6px;
+                        margin-top: -18px;
+                        border-radius: 2px;
+                        white-space: nowrap;
                     `;
 
             box.appendChild(label);
@@ -1462,7 +1465,7 @@ window.updateDetections = function (detections) {
                                 </div>
                                 <div class="target-detail">
                                     <span class="detail-label">ID</span>
-                                    <span class="detail-value">#${det.track_id || '-'}</span>
+                                    <span class="detail-value">#${det.id >= 0 ? det.id : '-'}</span>
                                 </div>
                             </div>
                         `;
