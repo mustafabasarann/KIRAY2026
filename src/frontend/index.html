@@ -10,7 +10,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@500;600;700&display=swap"
         rel="stylesheet">
-    
+
     <!-- External CSS -->
     <link rel="stylesheet" href="static/styles.css">
 </head>
@@ -505,7 +505,7 @@
 
     <!-- External JavaScript -->
     <script src="static/app.js"></script>
-    
+
     <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
     <script>
         // QWebChannel Initialization
@@ -575,10 +575,143 @@
     <div id="settingsModal" class="modal-overlay">
         <div class="modal-content" lang="en" style="max-width: 600px;">
             <div class="modal-header">
-                <h3><span class="icon-prefix">⚙️</span> PID MOTOR AYARLARI</h3>
+                <h3><span class="icon-prefix">⚙️</span> SİSTEM AYARLARI</h3>
                 <button class="modal-close" onclick="closeSettings()">×</button>
             </div>
-            <div class="modal-body" style="padding: 20px;">
+            <div class="modal-body" style="padding: 20px; max-height: 70vh; overflow-y: auto;">
+                <!-- Kamera Ayarları -->
+                <div class="pid-section"
+                    style="margin-bottom: 25px; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 10px; border-left: 3px solid #00b4d8;">
+                    <h4 style="margin: 0 0 15px 0; color: #00b4d8; font-size: 1.1em;">
+                        <span style="margin-right: 8px;">📷</span> Kamera Ayarları
+                    </h4>
+
+                    <!-- Döndürme -->
+                    <div style="margin-bottom: 15px;">
+                        <label
+                            style="font-size: 0.85em; color: #888; font-weight: 500; display: block; margin-bottom: 8px;">Döndürme
+                            (Rotation)</label>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="cam-rot-btn active" data-rotation="0" onclick="selectRotation(0, this)"
+                                style="flex: 1; padding: 10px 0; background: #00b4d8; border: 1px solid #00b4d8; border-radius: 6px; color: white; font-weight: 600; cursor: pointer; transition: all 0.2s;">
+                                0°
+                            </button>
+                            <button class="cam-rot-btn" data-rotation="90" onclick="selectRotation(90, this)"
+                                style="flex: 1; padding: 10px 0; background: #1a1a1a; border: 1px solid #333; border-radius: 6px; color: white; font-weight: 500; cursor: pointer; transition: all 0.2s;">
+                                90° →
+                            </button>
+                            <button class="cam-rot-btn" data-rotation="180" onclick="selectRotation(180, this)"
+                                style="flex: 1; padding: 10px 0; background: #1a1a1a; border: 1px solid #333; border-radius: 6px; color: white; font-weight: 500; cursor: pointer; transition: all 0.2s;">
+                                180°
+                            </button>
+                            <button class="cam-rot-btn" data-rotation="270" onclick="selectRotation(270, this)"
+                                style="flex: 1; padding: 10px 0; background: #1a1a1a; border: 1px solid #333; border-radius: 6px; color: white; font-weight: 500; cursor: pointer; transition: all 0.2s;">
+                                ← 270°
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Ayna Modları -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                        <div
+                            style="display: flex; align-items: center; justify-content: space-between; padding: 10px; background: #1a1a1a; border-radius: 6px; border: 1px solid #333;">
+                            <span style="font-size: 0.9em; color: #ccc;">↔ Yatay Ayna</span>
+                            <label
+                                style="position: relative; display: inline-block; width: 44px; height: 24px; cursor: pointer;">
+                                <input type="checkbox" id="camFlipH" onchange="updateCameraPreview()"
+                                    style="opacity: 0; width: 0; height: 0;">
+                                <span
+                                    style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #333; border-radius: 24px; transition: 0.3s;"></span>
+                                <span class="cam-toggle-knob"
+                                    style="position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background: #888; border-radius: 50%; transition: 0.3s;"></span>
+                            </label>
+                        </div>
+                        <div
+                            style="display: flex; align-items: center; justify-content: space-between; padding: 10px; background: #1a1a1a; border-radius: 6px; border: 1px solid #333;">
+                            <span style="font-size: 0.9em; color: #ccc;">↕ Dikey Ayna</span>
+                            <label
+                                style="position: relative; display: inline-block; width: 44px; height: 24px; cursor: pointer;">
+                                <input type="checkbox" id="camFlipV" onchange="updateCameraPreview()"
+                                    style="opacity: 0; width: 0; height: 0;">
+                                <span
+                                    style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #333; border-radius: 24px; transition: 0.3s;"></span>
+                                <span class="cam-toggle-knob"
+                                    style="position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background: #888; border-radius: 50%; transition: 0.3s;"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Kaydet Butonu -->
+                    <div style="margin-top: 15px;">
+                        <button onclick="saveCameraSettings()"
+                            style="width: 100%; padding: 10px; background: linear-gradient(135deg, #00b4d8, #0077b6); border: none; border-radius: 8px; color: white; font-weight: bold; cursor: pointer; transition: transform 0.1s; font-size: 0.95em;">
+                            📷 KAMERA AYARLARINI KAYDET
+                        </button>
+                    </div>
+                </div>
+
+                <script>
+                    let selectedRotation = 0;
+
+                    function selectRotation(deg, btn) {
+                        selectedRotation = deg;
+                        // Tüm butonlardan active'i kaldır
+                        document.querySelectorAll('.cam-rot-btn').forEach(b => {
+                            b.style.background = '#1a1a1a';
+                            b.style.borderColor = '#333';
+                            b.style.fontWeight = '500';
+                            b.classList.remove('active');
+                        });
+                        // Seçileni aktif yap
+                        btn.style.background = '#00b4d8';
+                        btn.style.borderColor = '#00b4d8';
+                        btn.style.fontWeight = '600';
+                        btn.classList.add('active');
+                    }
+
+                    function updateCameraPreview() {
+                        // Toggle switch görsel güncelleme
+                        document.querySelectorAll('#camFlipH, #camFlipV').forEach(cb => {
+                            const slider = cb.nextElementSibling;
+                            const knob = slider.nextElementSibling;
+                            if (cb.checked) {
+                                slider.style.background = '#00b4d8';
+                                knob.style.transform = 'translateX(20px)';
+                                knob.style.background = 'white';
+                            } else {
+                                slider.style.background = '#333';
+                                knob.style.transform = 'translateX(0)';
+                                knob.style.background = '#888';
+                            }
+                        });
+                    }
+
+                    function saveCameraSettings() {
+                        const settings = {
+                            rotation: selectedRotation,
+                            flipHorizontal: document.getElementById('camFlipH').checked,
+                            flipVertical: document.getElementById('camFlipV').checked
+                        };
+
+                        // Backend'e gönder
+                        if (window.backend && typeof window.backend.set_camera_transform === 'function') {
+                            window.backend.set_camera_transform(JSON.stringify(settings));
+                        }
+
+                        addLog(`📷 Kamera ayarları kaydedildi - Döndürme: ${settings.rotation}°, Yatay Ayna: ${settings.flipHorizontal ? 'AÇIK' : 'KAPALI'}, Dikey Ayna: ${settings.flipVertical ? 'AÇIK' : 'KAPALI'}`, 'success');
+
+                        // Görsel geri bildirim
+                        const saveBtn = event.target;
+                        const originalText = saveBtn.innerHTML;
+                        saveBtn.innerHTML = '✅ KAYDEDİLDİ!';
+                        saveBtn.style.background = 'var(--color-success)';
+                        setTimeout(() => {
+                            saveBtn.innerHTML = originalText;
+                            saveBtn.style.background = '';
+                        }, 1500);
+                    }
+                </script>
+
                 <!-- Azimut PID Ayarları -->
                 <div class="pid-section"
                     style="margin-bottom: 25px; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 10px; border-left: 3px solid var(--color-primary);">

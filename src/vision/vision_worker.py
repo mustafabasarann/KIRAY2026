@@ -19,7 +19,7 @@ class VisionWorker(QThread):
         self._last_detection_ts = 0.0
         # Frame skip: her N frame'de bir detection yap (video akıcılığı için)
         self._frame_counter = 0
-        self._frame_skip = 2  # Her 3 frame'de bir detection yap (0=her frame, 2=her 3 frame)
+        self._frame_skip = 0  # Her 3 frame'de bir detection yap (0=her frame, 2=her 3 frame)
 
     def run(self):
         """Main loop for the vision thread."""

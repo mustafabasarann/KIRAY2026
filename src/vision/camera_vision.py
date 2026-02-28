@@ -16,6 +16,11 @@ class CameraVisionProvider(IVisionProvider):
     def __init__(self):
         self.cap = None
         
+        # Kamera dönüşüm ayarları
+        self._rotation = 0        # 0, 90, 180, 270 derece
+        self._flip_horizontal = False  # Yatay ayna
+        self._flip_vertical = False    # Dikey ayna
+        
         # YOLO class_id -> TargetType mapping
         self._class_id_to_target = {
             0: TargetType.F16,
@@ -88,6 +93,36 @@ class CameraVisionProvider(IVisionProvider):
         except:
             return 'cpu'
         
+    def set_camera_transform(self, rotation: int, flip_h: bool, flip_v: bool):
+        """Kamera dönüşüm ayarlarını güncelle"""
+        self._rotation = rotation if rotation in (0, 90, 180, 270) else 0
+        self._flip_horizontal = flip_h
+        self._flip_vertical = flip_v
+        print(f"[CameraVision] Dönüşüm güncellendi: Rotation={self._rotation}°, FlipH={self._flip_horizontal}, FlipV={self._flip_vertical}")
+
+    def _apply_transform(self, frame):
+        """Frame'e döndürme ve ayna dönüşümlerini uygula"""
+        if frame is None:
+            return None
+        
+        # Döndürme uygula
+        if self._rotation == 90:
+            frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
+        elif self._rotation == 180:
+            frame = cv2.rotate(frame, cv2.ROTATE_180)
+        elif self._rotation == 270:
+            frame = cv2.rotate(frame, cv2.ROTATE_90_COUNTERCLOCKWISE)
+        
+        # Ayna uygula
+        if self._flip_horizontal and self._flip_vertical:
+            frame = cv2.flip(frame, -1)  # Her iki eksende çevir
+        elif self._flip_horizontal:
+            frame = cv2.flip(frame, 1)   # Yatay çevir
+        elif self._flip_vertical:
+            frame = cv2.flip(frame, 0)   # Dikey çevir
+        
+        return frame
+
     def set_system_mode(self, mode):
         """Sistem modunu günceller"""
         if hasattr(mode, 'value'):
@@ -118,6 +153,9 @@ class CameraVisionProvider(IVisionProvider):
         ret, frame = self.cap.read()
         if not ret:
             return None
+        
+        # Dönüşümleri uygula (döndürme + ayna)
+        frame = self._apply_transform(frame)
             
         # Kareyi OpenCV (BGR) formatında saklıyoruz (YOLO BGR sever)
         self.last_frame = frame 
@@ -154,7 +192,7 @@ class CameraVisionProvider(IVisionProvider):
                     device=self._device,  # Otomatik tespit edilen cihaz
 
                     half=False,  # FP16 (MPS'de bazen sorun çıkarabilir, gerekirse True yap)
-                    conf=0.15,   # Düşük eşik (Test için)
+                    conf=0.60,   # Düşük eşik (Test için)
                 )
             else:
                 results = self.model(
@@ -163,7 +201,7 @@ class CameraVisionProvider(IVisionProvider):
                     imgsz=self._imgsz,
                     device=self._device,
                     half=False,
-                    conf=0.15,
+                    conf=0.60,
                 )
             
 

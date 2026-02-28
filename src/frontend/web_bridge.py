@@ -18,9 +18,10 @@ class WebBridge(QObject):
     telemetry_updated = Signal(float, float, float)  # az, el, dist
     log_message = Signal(str, str)  # message, type
     
-    def __init__(self, controller: Controller, parent=None):
+    def __init__(self, controller: Controller, vision_provider=None, parent=None):
         super().__init__(parent)
         self.controller = controller
+        self.vision_provider = vision_provider
         self._system_running = False
     
     @Slot(bool)
@@ -115,6 +116,21 @@ class WebBridge(QObject):
         except Exception as e:
             print(f"[WebBridge] PID ayarları parse hatası: {e}")
     
+    @Slot(str)
+    def set_camera_transform(self, settings_json: str):
+        """Kamera dönüşüm ayarlarını güncelle - JSON formatında"""
+        import json
+        try:
+            settings = json.loads(settings_json)
+            rotation = int(settings.get('rotation', 0))
+            flip_h = bool(settings.get('flipHorizontal', False))
+            flip_v = bool(settings.get('flipVertical', False))
+            if self.vision_provider:
+                self.vision_provider.set_camera_transform(rotation, flip_h, flip_v)
+            print(f"[WebBridge] Kamera dönüşüm ayarları: Rot={rotation}°, FlipH={flip_h}, FlipV={flip_v}")
+        except Exception as e:
+            print(f"[WebBridge] Kamera dönüşüm parse hatası: {e}")
+
     def get_current_state(self) -> dict:
         """Mevcut sistem durumunu döndür"""
         state = self.controller.get_state()

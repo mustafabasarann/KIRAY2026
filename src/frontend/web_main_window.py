@@ -100,7 +100,7 @@ class WebMainWindow(QMainWindow):
     def _setup_web_channel(self):
         """QWebChannel oluştur ve bridge bağla"""
         self.channel = QWebChannel()
-        self.bridge = WebBridge(self.controller, self)
+        self.bridge = WebBridge(self.controller, vision_provider=self.vision_provider, parent=self)
         self.channel.registerObject('backend', self.bridge)
         self.web_view.page().setWebChannel(self.channel)
         print("[WebMainWindow] QWebChannel kuruldu.")
