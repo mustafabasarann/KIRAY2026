@@ -32,6 +32,9 @@ let hitTimeout;
 let gamepadConnected = false;
 let gamepadIndex = null;
 
+// Mod State (Manuel / Otonom)
+let isManualMode = true;
+
 
 
 // Settings
@@ -42,6 +45,39 @@ function openSettings() {
 
 function closeSettings() {
     document.getElementById('settingsModal').classList.remove('active');
+}
+
+// ============================================
+// MOD TOGGLE (Manuel / Otonom)
+// ============================================
+function toggleSystemMode() {
+    if (!checkSystemRunning()) return;
+
+    isManualMode = !isManualMode;
+    applyModeDisplay();
+
+    // Backend'e bildir
+    if (window.backend && typeof window.backend.set_mode === 'function') {
+        window.backend.set_mode(isManualMode ? 'manual' : 'auto');
+    }
+
+    addLog(`🔄 Mod değiştirildi: ${isManualMode ? 'MANUEL' : 'OTONOM'}`, isManualMode ? 'warning' : 'info');
+}
+
+function applyModeDisplay() {
+    const modeDisplay = document.getElementById('systemModeDisplay');
+    const modBox = document.getElementById('modDisplayBox');
+    if (!modeDisplay) return;
+
+    if (isManualMode) {
+        modeDisplay.textContent = 'MANUEL';
+        modeDisplay.style.color = 'var(--text-primary)';
+        if (modBox) modBox.style.borderColor = 'var(--text-muted)';
+    } else {
+        modeDisplay.textContent = 'OTONOM';
+        modeDisplay.style.color = 'var(--neon-green)';
+        if (modBox) modBox.style.borderColor = 'var(--neon-green)';
+    }
 }
 
 // ============================================
@@ -128,20 +164,7 @@ function clearLogs() {
     addLog('Log temizlendi', 'info');
 }
 
-// Accordion Toggle
-function toggleAccordion(header) {
-    if (!systemRunning) return; // Sistem kapalıyken çalışmaz
-
-    const item = header.parentElement;
-    const isActive = item.classList.contains('active');
-
-    // Toggle the clicked accordion
-    if (isActive) {
-        item.classList.remove('active');
-    } else {
-        item.classList.add('active');
-    }
-}
+// [REMOVED: duplicate toggleAccordion - active version is below at line ~986]
 
 // Sistem durumu kontrolü - tüm fonksiyonlar için
 function checkSystemRunning() {
@@ -197,58 +220,7 @@ function switchControlTab(tabId) {
     addLog(`Kontrol yöntemi değiştirildi: ${badgeText[tabId]}`, 'info');
 }
 
-// ============================================
-// 8-DIRECTIONAL MOVEMENT
-// ============================================
-function moveDirection(direction) {
-    if (!checkSystemRunning()) return;
-
-    const moveStep = 5;
-    let panDelta = 0;
-    let tiltDelta = 0;
-
-    switch (direction) {
-        case 'up':
-            tiltDelta = moveStep;
-            break;
-        case 'down':
-            tiltDelta = -moveStep;
-            break;
-        case 'left':
-            panDelta = -moveStep;
-            break;
-        case 'right':
-            panDelta = moveStep;
-            break;
-        case 'up-left':
-            tiltDelta = moveStep;
-            panDelta = -moveStep;
-            break;
-        case 'up-right':
-            tiltDelta = moveStep;
-            panDelta = moveStep;
-            break;
-        case 'down-left':
-            tiltDelta = -moveStep;
-            panDelta = -moveStep;
-            break;
-        case 'down-right':
-            tiltDelta = -moveStep;
-            panDelta = moveStep;
-            break;
-    }
-
-    if (panDelta !== 0) {
-        panAngle = Math.max(-180, Math.min(180, panAngle + panDelta));
-        updatePan(panAngle);
-    }
-    if (tiltDelta !== 0) {
-        tiltAngle = Math.max(-45, Math.min(90, tiltAngle + tiltDelta));
-        updateTilt(tiltAngle);
-    }
-
-    addLog(`Hareket: ${direction} (Pan: ${panAngle}°, Tilt: ${tiltAngle}°)`, 'info');
-}
+// [REMOVED: duplicate moveDirection - active version is below at line ~1195]
 
 // ============================================
 // CONTINUOUS MOVEMENT - KEY HOLD SUPPORT (AŞAMA 1)
@@ -291,9 +263,6 @@ function startMovementLoop() {
         // Send to backend
         if (window.backend && typeof window.backend.move_manual === 'function') {
             window.backend.move_manual(azSpeed, elSpeed);
-            console.log('[FRONTEND] Klavye hareketi gönderildi: az=', azSpeed, 'el=', elSpeed);
-        } else {
-            console.error('[FRONTEND] Backend bağlantısı yok veya move_manual tanımlı değil!');
         }
 
         requestAnimationFrame(loop);
@@ -304,10 +273,7 @@ function startMovementLoop() {
 
 // Keyboard event listeners for continuous movement
 document.addEventListener('keydown', function (e) {
-    console.log('Keydown event:', e.key, 'systemRunning:', systemRunning, 'currentStage:', stages[currentStageIndex]);
-
     if (!systemRunning) {
-        console.log('Sistem çalışmıyor, klavye devre dışı');
         return;
     }
     // if (stages[currentStageIndex] !== 'A1') {
@@ -342,7 +308,6 @@ document.addEventListener('keydown', function (e) {
     // Add to pressed keys (prevent repeat)
     if (!pressedKeys.has(e.key)) {
         pressedKeys.add(e.key);
-        console.log('Tuş eklendi:', e.key, 'pressedKeys:', Array.from(pressedKeys));
         startMovementLoop();
     }
 });
@@ -413,13 +378,14 @@ function updateJoystickStatus(connected, name = '') {
 // Gamepad polling loop
 function pollGamepad() {
     if (!gamepadConnected || gamepadIndex === null) {
-        requestAnimationFrame(pollGamepad);
+        // Bağlı değilken çok daha seyrek kontrol et (60fps boş döngü yerine 500ms)
+        setTimeout(pollGamepad, 500);
         return;
     }
 
     const gamepad = navigator.getGamepads()[gamepadIndex];
     if (!gamepad) {
-        requestAnimationFrame(pollGamepad);
+        setTimeout(pollGamepad, 500);
         return;
     }
 
@@ -444,24 +410,7 @@ function pollGamepad() {
 }
 pollGamepad(); // Start polling
 
-// ============================================
-// STAGE CONTROLS VISIBILITY
-// ============================================
-function updateStageControls(stage) {
-    // Hide all stage controls
-    document.getElementById('stage1Controls').classList.add('hidden');
-    document.getElementById('stage2Controls').classList.add('hidden');
-    document.getElementById('stage3Controls').classList.add('hidden');
-
-    // Show appropriate stage controls
-    if (stage === 'A1') {
-        document.getElementById('stage1Controls').classList.remove('hidden');
-    } else if (stage === 'A2') {
-        document.getElementById('stage2Controls').classList.remove('hidden');
-    } else if (stage === 'A3') {
-        document.getElementById('stage3Controls').classList.remove('hidden');
-    }
-}
+// [REMOVED: duplicate updateStageControls - active version is below at line ~558]
 
 // Initial log on page load
 setTimeout(() => {
@@ -573,29 +522,16 @@ function updateStageControls(stage) {
     if (stage === 'A1') {
         if (s1) s1.classList.remove('hidden');
         if (activeMethod) activeMethod.textContent = 'KLAVYE';
-        // Manual Mode
-        if (modeDisplay) {
-            modeDisplay.textContent = 'MANUEL';
-            modeDisplay.style.color = 'var(--text-primary)';
-        }
     } else if (stage === 'A2') {
         if (s2) s2.classList.remove('hidden');
         if (activeMethod) activeMethod.textContent = 'OTONOM';
-        // updateLiveDistance('-'); // Removed
-        // Otonom Mode
-        if (modeDisplay) {
-            modeDisplay.textContent = 'OTONOM';
-            modeDisplay.style.color = 'var(--neon-green)';
-        }
     } else if (stage === 'A3') {
         if (s3) s3.classList.remove('hidden');
         if (activeMethod) activeMethod.textContent = 'SEÇİCİ';
-        // Otonom Mode
-        if (modeDisplay) {
-            modeDisplay.textContent = 'OTONOM';
-            modeDisplay.style.color = 'var(--neon-green)';
-        }
     }
+
+    // Mevcut mod gösterimini koru (aşama geçişi modu sıfırlamasın)
+    applyModeDisplay();
 }
 
 // Stage 2: Trigger Radar
@@ -1035,7 +971,7 @@ function resetPanel() {
     // addLog('Panel liste görünümüne döndü', 'info');
 }
 
-setInterval(animateTargets, 50);
+// [REMOVED: animateTargets setInterval - fonksiyon içi hesaplama boştu, gereksiz 20fps CPU kullanımı]
 
 // ============================================
 // MOVEMENT CONTROL FUNCTIONS
@@ -1047,7 +983,7 @@ function updatePan(value) {
     document.getElementById('panValue').textContent = panAngle + '°';
     document.getElementById('sliderPan').value = panAngle;
     document.getElementById('spinboxPan').value = panAngle;
-    addLog(`Pan açısı: ${panAngle}°`, 'info');
+    // addLog kaldırıldı: sürekli hareket sırasında log spam yapıyordu
 }
 
 function updateTilt(value) {
@@ -1055,7 +991,7 @@ function updateTilt(value) {
     document.getElementById('tiltValue').textContent = tiltAngle + '°';
     document.getElementById('sliderTilt').value = tiltAngle;
     document.getElementById('spinboxTilt').value = tiltAngle;
-    addLog(`Tilt açısı: ${tiltAngle}°`, 'info');
+    // addLog kaldırıldı: sürekli hareket sırasında log spam yapıyordu
 }
 
 function moveUp() {
@@ -1177,20 +1113,7 @@ function saveMinDistance() {
     }, 1500);
 }
 
-// Joystick Status Update (Simulated)
-setTimeout(() => {
-    const jsStatus = document.getElementById('joystickStatus');
-    const jsIndicator = document.getElementById('joystickIndicator');
-    if (jsStatus && jsIndicator) {
-        jsStatus.textContent = "JOYSTICK BAĞLANDI (DualSense)";
-        jsStatus.style.color = "var(--color-success)";
-        jsIndicator.innerHTML = '<span class="indicator-dot connected"></span><span>Bağlı</span>';
-        addLog('🎮 Joystick bağlantısı algılandı: DualSense Wireless Controller', 'success');
-    }
-}, 5000); // Simulate connection after 5s
-
-// Ensure Log for Every Interaction (Global Handler or Specifics)
-// Adding explicit logs to commonly used functions if missing
+// [REMOVED: Sahte joystick simülasyonu - gerçek bağlantı gamepadconnected eventi ile algılanıyor]
 
 function moveDirection(dir) {
     if (!checkSystemRunning()) return;

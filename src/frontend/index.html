@@ -50,7 +50,9 @@
                 </div>
 
                 <!-- MOD GÖSTERGESİ (Taşındı) -->
-                <div class="phase-info" style="border: 2px solid var(--text-muted); background: rgba(0, 0, 0, 0.3);">
+                <div class="phase-info" id="modDisplayBox" onclick="toggleSystemMode()"
+                    title="Manuel / Otonom arasında geçiş yap"
+                    style="border: 2px solid var(--text-muted); background: rgba(0,0,0,0.3); cursor: pointer; transition: border-color 0.2s, background 0.2s; user-select: none;">
                     <span class="info-label">MOD</span>
                     <span class="info-value" id="systemModeDisplay"
                         style="font-size: 20px; color: var(--text-primary);">MANUEL</span>
@@ -478,10 +480,7 @@
                                 <span class="status-item-label">Ateş Durumu</span>
                                 <span class="status-item-value status-ready" id="lblFireStatus">HAZIR</span>
                             </div>
-                            <div class="status-item">
-                                <span class="status-item-label">Mühimmat</span>
-                                <span class="status-item-value" id="lblAmmoStatus">150 / 200</span>
-                            </div>
+
                             <div class="status-item">
                                 <span class="status-item-label">Arm Durumu</span>
                                 <span class="status-item-value status-disarmed" id="lblArmStatus">DISARMED</span>
@@ -592,27 +591,8 @@
             }
         }
 
-        // Joystick Status Update (Simulated)
-        setTimeout(() => {
-            const jsStatus = document.getElementById('joystickStatus');
-            const jsIndicator = document.getElementById('joystickIndicator');
-            const jsIcon = document.getElementById('joystickIcon');
+        // [REMOVED: Sahte joystick simülasyonu - gerçek bağlantı gamepadconnected eventi ile algılanıyor]
 
-            // Only run if system is technically "running" or just run anyway for demo
-            if (jsStatus && jsIndicator) {
-                jsStatus.textContent = "JOYSTICK BAĞLANDI (DualSense)";
-                jsStatus.style.color = "var(--color-success)";
-                jsIndicator.innerHTML = '<span class="indicator-dot connected"></span><span>Bağlı</span>';
-
-                // Icon effect
-                if (jsIcon) {
-                    jsIcon.style.opacity = "1";
-                    jsIcon.style.animation = "float 3s ease-in-out infinite";
-                }
-
-                addLog('🎮 Joystick bağlantısı algılandı: DualSense Wireless Controller', 'success');
-            }
-        }, 5000); // Simulate connection after 5s
 
     </script>
     <!-- Settings Modal - PID Ayarları -->
@@ -903,11 +883,11 @@
             set('pidDisplay_azKp', defaultPIDSettings.azKp);
             set('pidDisplay_azKi', defaultPIDSettings.azKi);
             set('pidDisplay_azKd', defaultPIDSettings.azKd);
-            set('pidDisplay_azMaxSpeed', defaultPIDSettings.azMaxSpeed + '°/s');
+            set('pidDisplay_azMaxSpeed', defaultPIDSettings.azMaxSpeed);
             set('pidDisplay_elKp', defaultPIDSettings.elKp);
             set('pidDisplay_elKi', defaultPIDSettings.elKi);
             set('pidDisplay_elKd', defaultPIDSettings.elKd);
-            set('pidDisplay_elMaxSpeed', defaultPIDSettings.elMaxSpeed + '°/s');
+            set('pidDisplay_elMaxSpeed', defaultPIDSettings.elMaxSpeed);
             set('pidDisplay_deadzone', defaultPIDSettings.motorDeadzone + '°');
             set('pidDisplay_smoothing', defaultPIDSettings.motorSmoothing);
             set('pidDisplay_accel', defaultPIDSettings.motorAccelLimit);
@@ -949,11 +929,11 @@
             set('pidDisplay_azKp', settings.azimuth.kp);
             set('pidDisplay_azKi', settings.azimuth.ki);
             set('pidDisplay_azKd', settings.azimuth.kd);
-            set('pidDisplay_azMaxSpeed', settings.azimuth.maxSpeed + '°/s');
+            set('pidDisplay_azMaxSpeed', settings.azimuth.maxSpeed);
             set('pidDisplay_elKp', settings.elevation.kp);
             set('pidDisplay_elKi', settings.elevation.ki);
             set('pidDisplay_elKd', settings.elevation.kd);
-            set('pidDisplay_elMaxSpeed', settings.elevation.maxSpeed + '°/s');
+            set('pidDisplay_elMaxSpeed', settings.elevation.maxSpeed);
             set('pidDisplay_deadzone', settings.general.deadzone + '°');
             set('pidDisplay_smoothing', settings.general.smoothing);
             set('pidDisplay_accel', settings.general.accelLimit);
