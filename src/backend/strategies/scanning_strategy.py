@@ -1,7 +1,8 @@
 from typing import List, Tuple, Optional
 from ...common.types import Detection, SystemState, TargetType
+from .base_strategy import BaseStrategy
 
-class ScanningStrategy:
+class ScanningStrategy(BaseStrategy):
     """
     Aşama 3 Strategiesi: Seçicili Otonom Mod.
     - Dost hedefleri vurma.
@@ -12,8 +13,6 @@ class ScanningStrategy:
         self.locked_target_id: Optional[int] = None
         self.last_fire_time = 0.0
         
-        # Hedef Tipine göre Vurulma Mesafeleri (Features.txt ve PDF Bazlı)
-        # (Min Metre, Max Metre)
         # Hedef Tipine göre Vurulma Mesafeleri (Features.txt ve PDF Bazlı)
         # (Min Metre, Max Metre)
         self.ENGAGEMENT_RULES = {
@@ -48,8 +47,6 @@ class ScanningStrategy:
             print(f"[Strategy] Enabled: {target_type.name}")
         else:
             self.enabled_targets.discard(target_type)
-            # Eğer bu hedefe kilitliysek kilidi bırak
-            # Not: Bu kontrolü process() içinde yapmak daha güvenli ama burada da yapabiliriz
             print(f"[Strategy] Disabled: {target_type.name}")
     
     def set_tracking_active(self, active: bool):
@@ -68,8 +65,6 @@ class ScanningStrategy:
         """
         # Eğer Tracking Aktif değilse, sadece tespitleri (logları) izleriz ama motor oynatmayız ve ateş etmeyiz
         if not self.is_tracking_active:
-             # Loglama için target seçimi yapılabilir ama şimdilik "idle" gibi dursun
-             # Ya da sadece hedef bulmayı simüle edelim ama output üretmeyelim
              return 0.0, 0.0, False, None
 
         # 1. Mevcut kilitli hedef hala listede mi ve hala enabled mı?
@@ -100,8 +95,10 @@ class ScanningStrategy:
                     potential_targets.append(d)
             
             if potential_targets:
-                # Merkeze en yakın olanı seç (daha iyi hedefleme için)
-                FRAME_CX, FRAME_CY = 320, 240
+                # Merkeze en yakın olanı seç - frame boyutunu detection'dan al
+                frame_w, frame_h = potential_targets[0].frame_size
+                FRAME_CX = frame_w / 2
+                FRAME_CY = frame_h / 2
                 best_target = None
                 min_dist_sq = float('inf')
                 
@@ -122,10 +119,12 @@ class ScanningStrategy:
             return 0.0, 0.0, False, None
 
         # 4. Hedefe yönelme (Basit P Kontrol)
-        # Görüntü merkezi (Varsayım 640x480)
-        FRAME_CX, FRAME_CY = 320, 240
+        # Frame boyutunu detection'dan dinamik al
+        frame_w, frame_h = target.frame_size
+        FRAME_CX = frame_w / 2
+        FRAME_CY = frame_h / 2
         dx = target.center[0] - FRAME_CX
-        dy = target.center[1] - FRAME_CY # Y koordinatı genelde aşağı pozitiftir, motor için ters olabilir
+        dy = target.center[1] - FRAME_CY
         
         # Deadzone
         if abs(dx) < 20: dx = 0
@@ -134,7 +133,7 @@ class ScanningStrategy:
         # Hız hesapla (Basit oransal)
         kp = 0.05
         az_speed = dx * kp
-        el_speed = dy * kp * -1 # Pitch yukarı için negatif olabilir, duruma göre ayarla
+        el_speed = dy * kp * -1
         
         # Sınırla
         az_speed = max(-1.0, min(1.0, az_speed))
@@ -144,17 +143,13 @@ class ScanningStrategy:
         should_fire = False
         dist = state.distance_measure
         
-        # Sadece hedefe hizalıysak mesafeye bak (Bunu basitleştirebiliriz)
-        # Mesela dx, dy sıfır ise (Deadzone içinde)
+        # Sadece hedefe hizalıysak mesafeye bak (Deadzone içinde)
         if dx == 0 and dy == 0:
             min_dist, max_dist = self.ENGAGEMENT_RULES.get(target.class_name, (999, 999))
             
             # Mesafe kuralı
             if min_dist <= dist <= max_dist:
-                # Sadece Otonom Atış açıksa ateşlenir
                 if self.is_auto_fire:
                     should_fire = True
-            else:
-                pass
 
         return az_speed, el_speed, should_fire, self.locked_target_id

@@ -600,6 +600,11 @@ function startTracking() {
     trackingActive = !trackingActive;
     const trackBtn = document.querySelector('.tracking-btn');
 
+    // Backend'e gönder
+    if (window.backend && typeof window.backend.set_stage3_tracking === 'function') {
+        window.backend.set_stage3_tracking(trackingActive);
+    }
+
     if (trackingActive) {
         trackBtn.classList.add('active');
         trackBtn.textContent = '🛑 TAKİBİ DURDUR';
@@ -614,6 +619,12 @@ function startTracking() {
 function updateStage3FireMode() {
     const mode = document.querySelector('input[name="stage3FireMode"]:checked').value;
     const manualBtn = document.getElementById('manualFireBtn');
+    const isAuto = (mode === 'auto');
+
+    // Backend'e gönder
+    if (window.backend && typeof window.backend.set_stage3_auto_fire === 'function') {
+        window.backend.set_stage3_auto_fire(isAuto);
+    }
 
     if (mode === 'manual') {
         manualBtn.classList.add('visible');
@@ -626,6 +637,10 @@ function updateStage3FireMode() {
 
 function manualFire() {
     if (!checkSystemRunning()) return;
+    // Backend'e gönder
+    if (window.backend && typeof window.backend.manual_fire === 'function') {
+        window.backend.manual_fire();
+    }
     addLog('🚀 MANUEL ATIŞ KOMUTU GÖNDERİLDİ!', 'error');
     fire(); // Re-use main fire logic
 }
@@ -647,6 +662,30 @@ function validateCheckboxSelection() {
 
 function saveTargetSettings() {
     if (!validateCheckboxSelection()) return;
+
+    // Backend'e hedef kurallarını gönder
+    const targets = [
+        { type: 'F16', chk: 'chkF16', min: 'minF16', max: 'maxF16' },
+        { type: 'HELICOPTER', chk: 'chkHelicopter', min: 'minHelicopter', max: 'maxHelicopter' },
+        { type: 'ROCKET', chk: 'chkRocket', min: 'minRocket', max: 'maxRocket' },
+        { type: 'UAV', chk: 'chkUAV', min: 'minUAV', max: 'maxUAV' },
+        { type: 'MINI_UAV', chk: 'chkMiniUAV', min: 'minMiniUAV', max: 'maxMiniUAV' }
+    ];
+
+    targets.forEach(t => {
+        const enabled = document.getElementById(t.chk).checked;
+        const minVal = parseFloat(document.getElementById(t.min).value);
+        const maxVal = parseFloat(document.getElementById(t.max).value);
+
+        if (window.backend) {
+            if (typeof window.backend.set_stage3_target_enabled === 'function') {
+                window.backend.set_stage3_target_enabled(t.type, enabled);
+            }
+            if (typeof window.backend.update_stage3_rule === 'function') {
+                window.backend.update_stage3_rule(t.type, minVal, maxVal);
+            }
+        }
+    });
 
     addLog('💾 Hedef konfigürasyonu kaydedildi ve uygulandı.', 'success');
 
@@ -1101,7 +1140,13 @@ function toggleMaintenanceTimer() {
 
 // Save Min Distance Logic
 function saveMinDistance() {
-    const val = document.getElementById('minFireDistance').value;
+    const val = parseFloat(document.getElementById('minFireDistance').value);
+
+    // Backend'e gönder
+    if (window.backend && typeof window.backend.set_min_fire_distance === 'function') {
+        window.backend.set_min_fire_distance(val);
+    }
+
     addLog(`💾 Min Atış Mesafesi (${val}m) kaydedildi.`, 'success');
 
     // Visual feedback on button
@@ -1146,8 +1191,8 @@ function stopFire() {
     isFiring = false;
     if (window.backend && typeof window.backend.stop_fire === 'function') {
         window.backend.stop_fire();
-        addLog('⚠️ Ateş kesildi!', 'warning');
     }
+    addLog('⚠️ Ateş kesildi!', 'warning');
     updateFireStatus(false);
 }
 
@@ -1432,8 +1477,8 @@ function fireWeaponWithBackend() {
     // Call the existing fireWeapon which is already patched to call backend
     if (!checkSystemRunning()) return;
     fireWeapon();
-    if (window.backend && typeof window.backend.fire_weapon === 'function') {
-        window.backend.fire_weapon();
+    if (window.backend && typeof window.backend.fire === 'function') {
+        window.backend.fire();
     }
     // Force update
     updateFireStatus(true);

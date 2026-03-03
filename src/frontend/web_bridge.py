@@ -5,7 +5,7 @@ KIRAY2026 HTML Frontend ile son2 Backend entegrasyonu için.
 
 from PySide6.QtCore import QObject, Slot, Signal
 from ..backend.controller import Controller
-from ..common.types import SystemMode
+from ..common.types import SystemMode, TargetType
 
 
 class WebBridge(QObject):
@@ -69,6 +69,12 @@ class WebBridge(QObject):
         self.controller.fire()
         print("[WebBridge] ATEŞ!")
     
+    @Slot()
+    def stop_fire(self):
+        """Ateşi kes - motorları durdur"""
+        self.controller.set_manual_velocity(0.0, 0.0)
+        print("[WebBridge] ATEŞİ KES!")
+    
     @Slot(str)
     def set_stage(self, stage: str):
         """Aşama değiştir - A1, A2, A3"""
@@ -131,6 +137,48 @@ class WebBridge(QObject):
         except Exception as e:
             print(f"[WebBridge] Kamera dönüşüm parse hatası: {e}")
 
+    # ============================================
+    # AŞAMA 3 (Scanning Strategy) KONTROL SLOT'LARI
+    # ============================================
+    
+    @Slot(bool)
+    def set_stage3_tracking(self, active: bool):
+        """Aşama 3 takip başlat/durdur"""
+        self.controller.set_stage3_tracking(active)
+        print(f"[WebBridge] A3 Takip: {'AKTİF' if active else 'DURDURULDU'}")
+    
+    @Slot(bool)
+    def set_stage3_auto_fire(self, auto: bool):
+        """Aşama 3 otonom/manuel ateş modu"""
+        self.controller.set_stage3_auto_fire(auto)
+        print(f"[WebBridge] A3 Ateş Modu: {'OTONOM' if auto else 'MANUEL'}")
+    
+    @Slot(str, float, float)
+    def update_stage3_rule(self, target_type_str: str, min_dist: float, max_dist: float):
+        """Aşama 3 hedef kuralı güncelle"""
+        try:
+            target_type = TargetType[target_type_str]
+            self.controller.update_stage3_rule(target_type, min_dist, max_dist)
+            print(f"[WebBridge] A3 Kural: {target_type_str} → {min_dist}-{max_dist}m")
+        except KeyError:
+            print(f"[WebBridge] Bilinmeyen hedef tipi: {target_type_str}")
+    
+    @Slot(str, bool)
+    def set_stage3_target_enabled(self, target_type_str: str, enabled: bool):
+        """Aşama 3 hedef tipini aktif/pasif yap"""
+        try:
+            target_type = TargetType[target_type_str]
+            self.controller.set_stage3_target_enabled(target_type, enabled)
+            print(f"[WebBridge] A3 Hedef: {target_type_str} → {'AKTİF' if enabled else 'PASİF'}")
+        except KeyError:
+            print(f"[WebBridge] Bilinmeyen hedef tipi: {target_type_str}")
+    
+    @Slot()
+    def manual_fire(self):
+        """Manuel ateş komutu (Aşama 3)"""
+        self.controller.fire()
+        print("[WebBridge] A3 MANUEL ATEŞ!")
+
     def get_current_state(self) -> dict:
         """Mevcut sistem durumunu döndür"""
         state = self.controller.get_state()
@@ -143,3 +191,4 @@ class WebBridge(QObject):
             'is_armed': state.is_armed,
             'fps': state.fps
         }
+

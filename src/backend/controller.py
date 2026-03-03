@@ -30,8 +30,8 @@ class Controller(IController):
         self._locked_target_id: Optional[int] = None
         self._last_detections: List[Detection] = []
         
-        # Silah Durumu
-        self._is_armed = True 
+        # Silah Durumu (Güvenlik: Varsayılan kapalı)
+        self._is_armed = False
         
         # Sensör Verileri
         self._last_distance_measure = 0.0 # Telemetry ile güncellenecek
@@ -50,18 +50,17 @@ class Controller(IController):
             'general': {'deadzone': 0.5, 'smoothing': 0.3, 'accelLimit': 50, 'brakeForce': 0.8}
         }
         
-        # Manuel Kontrol Limitleri (Arduino ile uyumlu)
-        self.MAX_MANUAL_SPEED = 6000.0  # steps/s (%75)
-        self.MIN_MANUAL_SPEED = -6000.0 # steps/s (%75)
+        # Manuel Kontrol Limitleri (Config'den)
+        self.MAX_MANUAL_SPEED = Config.MAX_MANUAL_SPEED
+        self.MIN_MANUAL_SPEED = -Config.MAX_MANUAL_SPEED
         
         # --- STRATEGIES ---
         self.strategy_tracking = TrackingStrategy()
         self.strategy_scanning = ScanningStrategy()
 
         # --- SERIAL CONNECTION CONFIG ---
-        # Eğer manuel port belirtilirse otomatik tarama devre dışı kalır.
-        # Örn: "/dev/tty.usbmodem14201" veya "COM3"
-        self.SERIAL_PORT_MANUAL = "COM7"  # teensy portu
+        # Config'den port ayarını oku ("AUTO" veya "/dev/tty.usbmodem..." veya "COM7")
+        self.SERIAL_PORT_MANUAL = Config.SERIAL_PORT if Config.SERIAL_PORT != "AUTO" else None
         
         # --- SERIAL CONNECTION ---
         self.serial_port = None
@@ -109,7 +108,7 @@ class Controller(IController):
         if target_port:
             try:
                 # Mac/Linux: dsrdtr=True, rtscts=False genellikle Arduino ile daha stabil çalışır
-                self.serial_port = serial.Serial(target_port, 115200, timeout=1, dsrdtr=True)
+                self.serial_port = serial.Serial(target_port, Config.SERIAL_BAUD, timeout=Config.SERIAL_TIMEOUT, dsrdtr=True)
                 print(f"[Controller] Bağlandı: {target_port}")
                 time.sleep(2) # Arduino reset beklemesi
             except Exception as e:
@@ -148,6 +147,9 @@ class Controller(IController):
                     self._last_distance_measure = float(parts[2])
             except ValueError:
                 pass
+        # NOT: Arduino currentPosition() adım cinsinden gönderiyor.
+        # Gerçek açı (derece) dönüşümü gerekiyorsa burada yapılmalı:
+        # self._azimuth = steps_to_degrees(raw_az)
 
     def _send_command(self, cmd: str):
         """Seri porta komut gönderir"""

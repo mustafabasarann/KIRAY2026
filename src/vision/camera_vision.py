@@ -8,7 +8,8 @@ import torch  # GPU kontrolü için
 
 # Bu importların projenizdeki yerleri doğru kabul edilmiştir
 from ..common.interfaces import IVisionProvider
-from ..common.types import Detection, TargetType 
+from ..common.types import Detection, TargetType
+from ..config import Config
 
 class CameraVisionProvider(IVisionProvider):
     """Kamera görüntüsü ve YOLOv8 tespit sağlayıcısı."""
@@ -192,7 +193,7 @@ class CameraVisionProvider(IVisionProvider):
                     device=self._device,  # Otomatik tespit edilen cihaz
 
                     half=False,  # FP16 (MPS'de bazen sorun çıkarabilir, gerekirse True yap)
-                    conf=0.60,   # Düşük eşik (Test için)
+                    conf=Config.YOLO_CONF_THRESHOLD,
                 )
             else:
                 results = self.model(
@@ -201,7 +202,7 @@ class CameraVisionProvider(IVisionProvider):
                     imgsz=self._imgsz,
                     device=self._device,
                     half=False,
-                    conf=0.60,
+                    conf=Config.YOLO_CONF_THRESHOLD,
                 )
             
 
