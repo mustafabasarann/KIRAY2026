@@ -67,7 +67,7 @@
                 </button>
 
                 <button class="start-stop-btn running" id="startStopBtn"
-                    onclick="toggleSystemWithBackend()">AŞAMA<br>DURDUR</button>
+                    onclick="toggleSystemWithBackend()">SİSTEMİ<br>DURDUR</button>
             </div>
         </header>
 
@@ -490,10 +490,54 @@
                     </div>
                 </div>
 
+                <!-- PID Özet - Sabit Kompakt Panel -->
+                <div
+                    style="padding: 8px 10px; border-top: 1px solid rgba(255,255,255,0.07); background: rgba(0,0,0,0.25);">
+                    <div
+                        style="font-size: 0.7em; color: #666; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px;">
+                        ⚙️ PID Güncel Değerleri</div>
+                    <!-- Azimut Satırı -->
+                    <div style="display:flex; align-items:center; gap:4px; margin-bottom:4px; font-size:0.72em;">
+                        <span style="color:var(--color-primary); font-weight:700; min-width:22px;">↔</span>
+                        <span style="color:#666;">Kp</span><span id="pidDisplay_azKp"
+                            style="color:#ccc; font-weight:600; margin-right:6px;">1.0</span>
+                        <span style="color:#666;">Ki</span><span id="pidDisplay_azKi"
+                            style="color:#ccc; font-weight:600; margin-right:6px;">0.05</span>
+                        <span style="color:#666;">Kd</span><span id="pidDisplay_azKd"
+                            style="color:#ccc; font-weight:600; margin-right:6px;">0.1</span>
+                        <span style="color:var(--color-primary); font-weight:600; margin-left:auto;"><span
+                                id="pidDisplay_azMaxSpeed">90</span>°/s</span>
+                    </div>
+                    <!-- Elevasyon Satırı -->
+                    <div style="display:flex; align-items:center; gap:4px; margin-bottom:4px; font-size:0.72em;">
+                        <span style="color:var(--color-success); font-weight:700; min-width:22px;">↕</span>
+                        <span style="color:#666;">Kp</span><span id="pidDisplay_elKp"
+                            style="color:#ccc; font-weight:600; margin-right:6px;">1.2</span>
+                        <span style="color:#666;">Ki</span><span id="pidDisplay_elKi"
+                            style="color:#ccc; font-weight:600; margin-right:6px;">0.03</span>
+                        <span style="color:#666;">Kd</span><span id="pidDisplay_elKd"
+                            style="color:#ccc; font-weight:600; margin-right:6px;">0.08</span>
+                        <span style="color:var(--color-success); font-weight:600; margin-left:auto;"><span
+                                id="pidDisplay_elMaxSpeed">60</span>°/s</span>
+                    </div>
+                    <!-- Motor Satırı -->
+                    <div style="display:flex; align-items:center; gap:4px; font-size:0.72em;">
+                        <span style="color:var(--color-warning); font-weight:700; min-width:22px;">🔧</span>
+                        <span style="color:#666;">DZ</span><span id="pidDisplay_deadzone"
+                            style="color:#ccc; font-weight:600; margin-right:6px;">0.5°</span>
+                        <span style="color:#666;">Yum</span><span id="pidDisplay_smoothing"
+                            style="color:#ccc; font-weight:600; margin-right:6px;">0.3</span>
+                        <span style="color:#666;">İv</span><span id="pidDisplay_accel"
+                            style="color:#ccc; font-weight:600; margin-right:6px;">50</span>
+                        <span style="color:#666;">Fren</span><span id="pidDisplay_brake"
+                            style="color:#ccc; font-weight:600;">0.8</span>
+                    </div>
+                </div>
+
                 <!-- Bottom Panel Footer: Fire Status -->
                 <div class="system-footer-status">
                     <div class="footer-fire-status ready" id="footerFireStatus">
-                        AŞAMA ÇALIŞIYOR
+                        SİSTEM ÇALIŞIYOR
                     </div>
                 </div>
             </aside>
@@ -853,6 +897,21 @@
             document.getElementById('motorBrakeForce').value = defaultPIDSettings.motorBrakeForce;
 
             addLog('⚙️ PID ayarları varsayılana sıfırlandı', 'info');
+
+            // Sağ paneli de güncelle
+            const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            set('pidDisplay_azKp', defaultPIDSettings.azKp);
+            set('pidDisplay_azKi', defaultPIDSettings.azKi);
+            set('pidDisplay_azKd', defaultPIDSettings.azKd);
+            set('pidDisplay_azMaxSpeed', defaultPIDSettings.azMaxSpeed + '°/s');
+            set('pidDisplay_elKp', defaultPIDSettings.elKp);
+            set('pidDisplay_elKi', defaultPIDSettings.elKi);
+            set('pidDisplay_elKd', defaultPIDSettings.elKd);
+            set('pidDisplay_elMaxSpeed', defaultPIDSettings.elMaxSpeed + '°/s');
+            set('pidDisplay_deadzone', defaultPIDSettings.motorDeadzone + '°');
+            set('pidDisplay_smoothing', defaultPIDSettings.motorSmoothing);
+            set('pidDisplay_accel', defaultPIDSettings.motorAccelLimit);
+            set('pidDisplay_brake', defaultPIDSettings.motorBrakeForce);
         }
 
         // PID Ayarlarını Kaydet
@@ -884,6 +943,21 @@
             }
 
             addLog(`✅ PID ayarları kaydedildi - Az(Kp:${settings.azimuth.kp}, Ki:${settings.azimuth.ki}, Kd:${settings.azimuth.kd}) El(Kp:${settings.elevation.kp}, Ki:${settings.elevation.ki}, Kd:${settings.elevation.kd})`, 'success');
+
+            // Sağ paneldeki PID özet değerlerini güncelle
+            const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            set('pidDisplay_azKp', settings.azimuth.kp);
+            set('pidDisplay_azKi', settings.azimuth.ki);
+            set('pidDisplay_azKd', settings.azimuth.kd);
+            set('pidDisplay_azMaxSpeed', settings.azimuth.maxSpeed + '°/s');
+            set('pidDisplay_elKp', settings.elevation.kp);
+            set('pidDisplay_elKi', settings.elevation.ki);
+            set('pidDisplay_elKd', settings.elevation.kd);
+            set('pidDisplay_elMaxSpeed', settings.elevation.maxSpeed + '°/s');
+            set('pidDisplay_deadzone', settings.general.deadzone + '°');
+            set('pidDisplay_smoothing', settings.general.smoothing);
+            set('pidDisplay_accel', settings.general.accelLimit);
+            set('pidDisplay_brake', settings.general.brakeForce);
 
             // Görsel geri bildirim
             const saveBtn = event.target;

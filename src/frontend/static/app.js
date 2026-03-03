@@ -932,7 +932,7 @@ function toggleSystem() {
         // Start system
         btn.classList.remove('stopped');
         btn.classList.add('running');
-        btn.innerHTML = 'AŞAMA<br>DURDUR';
+        btn.innerHTML = 'SİSTEMİ<br>DURDUR';
         appContainer.classList.remove('system-stopped');
 
         // Bağlantı durumunu güncelle - Yeşil
@@ -944,7 +944,7 @@ function toggleSystem() {
         const footerStatus = document.getElementById('footerFireStatus');
         if (footerStatus) {
             footerStatus.className = 'footer-fire-status ready';
-            footerStatus.textContent = 'AŞAMA ÇALIŞIYOR';
+            footerStatus.textContent = 'SİSTEM ÇALIŞIYOR';
         }
 
         addLog('✅ Sistem başlatıldı', 'success');
@@ -952,7 +952,7 @@ function toggleSystem() {
         // Stop system
         btn.classList.remove('running');
         btn.classList.add('stopped');
-        btn.innerHTML = 'AŞAMA<br>BAŞLAT';
+        btn.innerHTML = 'SİSTEMİ<br>BAŞLAT';
         appContainer.classList.add('system-stopped');
 
         // Bağlantı durumunu güncelle - Kırmızı
@@ -964,7 +964,7 @@ function toggleSystem() {
         const footerStatus = document.getElementById('footerFireStatus');
         if (footerStatus) {
             footerStatus.className = 'footer-fire-status standby';
-            footerStatus.textContent = 'AŞAMA DURDURULDU';
+            footerStatus.textContent = 'SİSTEM DURDURULDU';
         }
 
         addLog('⛔ Sistem durduruldu', 'error');
