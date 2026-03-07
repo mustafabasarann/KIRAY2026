@@ -28,6 +28,8 @@ class WebMainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("KIRAY 2026 - Hava Savunma Sistemi")
         self.resize(1400, 900)
+        self.showFullScreen()
+
         
         # 1. Initialize System Components
         self.vision_provider = CameraVisionProvider()

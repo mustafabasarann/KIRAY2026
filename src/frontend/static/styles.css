@@ -127,7 +127,11 @@ body {
     min-height: 100vh;
     overflow: hidden;
     background: black;
-    /* Ensure background is dark */
+    margin: 0;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
 }
 
 /* ============================================
@@ -135,10 +139,14 @@ body {
            ============================================ */
 .app-container {
     display: grid;
-    grid-template-rows: 64px 1fr 80px;
-    min-height: 100vh;
+    grid-template-rows: 64px 1fr;
+    width: 1400px;
+    height: 900px;
     gap: var(--space-2);
     padding: var(--space-2);
+    box-sizing: border-box;
+    transform-origin: center center;
+    flex-shrink: 0;
 }
 
 /* ============================================

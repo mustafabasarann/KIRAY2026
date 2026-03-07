@@ -88,6 +88,7 @@ function toggleArmState() {
 
     isArmed = !isArmed;
     applyArmDisplay();
+    updateFireStatus();
 
     if (window.backend) {
         if (isArmed && typeof window.backend.arm_system === 'function') {
@@ -97,7 +98,7 @@ function toggleArmState() {
         }
     }
 
-    addLog(`🔒 Emniyet: ${isArmed ? 'ARMED 🔴' : 'DISARMED 🟡'}`, isArmed ? 'error' : 'warning');
+    addLog(`🔒 Emniyet: ${isArmed ? 'ATIŞA HAZIR 🔴' : 'EMNİYET 🟡'}`, isArmed ? 'error' : 'warning');
 }
 
 function applyArmDisplay() {
@@ -106,13 +107,13 @@ function applyArmDisplay() {
     if (!armVal) return;
 
     if (isArmed) {
-        armVal.textContent = 'ARMED';
+        armVal.textContent = 'ATIŞA HAZIR';
         if (armBtn) {
             armBtn.classList.add('armed');
             armBtn.querySelector('.cam-info-label').textContent = '🔓 EMNİYET';
         }
     } else {
-        armVal.textContent = 'DISARMED';
+        armVal.textContent = 'EMNİYET';
         if (armBtn) {
             armBtn.classList.remove('armed');
             armBtn.querySelector('.cam-info-label').textContent = '🔒 EMNİYET';
@@ -259,7 +260,7 @@ function switchControlTab(tabId) {
     };
     document.getElementById('activeControlMethod').textContent = badgeText[tabId] || 'KLAVYE';
 
-    addLog(`Kontrol yöntemi değiştirildi: ${badgeText[tabId]}`, 'info');
+    addLog(`🎮 Kontrol Modu Değiştirildi: ${badgeText[tabId] || 'KLAVYE'}`, 'info');
 }
 
 // [REMOVED: duplicate moveDirection - active version is below at line ~1195]
@@ -639,6 +640,7 @@ function toggleFireMode() {
     const modeVal = document.getElementById('fireModeValue');
     const isAuto = modeVal.textContent === 'OTONOM';
     modeVal.textContent = isAuto ? 'MANUEL' : 'OTONOM';
+    addLog(`⚙️ Sistem Modu: ${isAuto ? 'MANUEL' : 'OTONOM'}`, 'info');
     addLog(`Ateş modu değiştirildi: ${modeVal.textContent}`, 'info');
 }
 
@@ -737,13 +739,12 @@ function saveTargetSettings() {
         }
     });
 
-    addLog('💾 Hedef konfigürasyonu kaydedildi ve uygulandı.', 'success');
-
-    // Visual feedback
     const saveBtn = document.querySelector('.save-settings-btn');
     const originalText = saveBtn.textContent;
     saveBtn.textContent = '✅ KAYDEDİLDİ';
     saveBtn.style.background = 'var(--color-success)';
+
+    addLog('💾 Hedef ayarları kaydedildi', 'success');
 
     setTimeout(() => {
         saveBtn.textContent = originalText;
@@ -1032,7 +1033,7 @@ function toggleAccordion(header) {
         activeTitleSpan.textContent = " - " + title;
         backBtn.classList.add('visible');
 
-        // addLog(`${title} paneli açıldı (Odak Modu)`, 'info');
+        addLog(`📂 Menü Açıldı: ${title.replace(/[^a-zA-ZğüşıöçĞÜŞİÖÇ ]/g, '').trim()}`, 'info');
     } else {
         // If clicking an already active item? 
         // In Focus Mode, maybe we ignore double click or it just stays open.
@@ -1052,11 +1053,9 @@ function resetPanel() {
     backBtn.classList.remove('visible');
 
     // Collapse all items? Or keep separate state?
-    // "Gathered into single button" implies list view when reset.
     document.querySelectorAll('.accordion-item').forEach(el => el.classList.remove('active'));
 
-    // Open default? Maybe just collapse all.
-    // addLog('Panel liste görünümüne döndü', 'info');
+    addLog('🔙 Menü kapatıldı (Genel Görünüm)', 'info');
 }
 
 // [REMOVED: animateTargets setInterval - fonksiyon içi hesaplama boştu, gereksiz 20fps CPU kullanımı]
@@ -1124,10 +1123,20 @@ function stopMovement() {
 
 
 function fireWeapon() {
-    if (!isArmed) {
-        addLog('⚠️ Sistem armed değil! Önce sistemi hazırlayın.', 'warning');
+    // 1. Otonom moddayken manuel ateşleme kontrolü
+    const modeVal = document.getElementById('systemModeDisplay') || document.getElementById('fireModeValue');
+    if (modeVal && modeVal.textContent === 'OTONOM') {
+        addLog('⚠️ Otonom mod aktif! Manuel ateş yetkisi sınırlandırıldı.', 'error');
         return;
     }
+
+    // 2. Emniyet (Armed) kontrolü
+    if (!isArmed) {
+        addLog('⚠️ Sistem emniyet modunda! Önce sistemi atışa hazır hale getirin.', 'warning');
+        return;
+    }
+
+    // 3. Mühimmat kontrolü
     if (ammoCount <= 0) {
         addLog('⛔ Mühimmat yok!', 'error');
         return;
@@ -1279,13 +1288,13 @@ function updateFireStatus() {
         } else if (isArmed) {
             fireStatus.textContent = 'HAZIR';
         } else {
-            fireStatus.textContent = 'GÜVENLİ';
+            fireStatus.textContent = 'EMNİYET';
         }
     }
 
     // --- Emniyet Durumu ---
     if (armStatus) {
-        armStatus.textContent = isArmed ? 'ARMED' : 'DISARMED';
+        armStatus.textContent = isArmed ? 'ATIŞA HAZIR' : 'EMNİYET';
         // cam-arm-btn class güncelle
         if (armBtn) {
             if (isArmed) {
@@ -1633,3 +1642,31 @@ disarmSystem = function () {
     }
     originalDisarmSystem();
 }
+
+/* ============================================
+   FULLSCREEN SCALING LOGIC
+   ============================================ */
+function updateAppScale() {
+    const container = document.querySelector('.app-container');
+    if (!container) return;
+
+    const windowWidth = window.innerWidth;
+    const windowHeight = window.innerHeight;
+
+    // Arayüzün geliştirildiği temel çözünürlük oranı
+    const baseWidth = 1400;
+    const baseHeight = 900;
+
+    const scaleX = windowWidth / baseWidth;
+    const scaleY = windowHeight / baseHeight;
+
+    // Minimum scale oranını alarak aspect-ratio'nun bozulmasını önle
+    const scale = Math.min(scaleX, scaleY);
+
+    container.style.transform = `scale(${scale})`;
+}
+
+window.addEventListener('resize', updateAppScale);
+document.addEventListener('DOMContentLoaded', updateAppScale);
+// Hemen çalıştır
+updateAppScale();
