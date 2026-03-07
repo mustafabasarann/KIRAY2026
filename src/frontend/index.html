@@ -35,28 +35,6 @@
             </div>
 
             <div class="header-center">
-                <div class="phase-info">
-                    <span class="info-label">AŞAMA</span>
-                    <span class="info-value" id="stageValue" onclick="cycleStage()"
-                        style="font-size: 42px; font-weight: 800; color: var(--neon-green);">A1</span>
-                </div>
-
-                <!-- MESAFE SENSÖRÜ GÖSTERGESİ - BÜYÜK VE BELİRGİN -->
-                <div class="phase-info"
-                    style="border: 2px solid var(--neon-green); background: rgba(57, 255, 20, 0.1);">
-                    <span class="info-label">MESAFE SENSÖRÜ</span>
-                    <span class="info-value" id="headerDistance"
-                        style="font-size: 32px; color: var(--neon-green); text-shadow: 0 0 10px var(--neon-green);">-</span>
-                </div>
-
-                <!-- MOD GÖSTERGESİ (Taşındı) -->
-                <div class="phase-info" id="modDisplayBox" onclick="toggleSystemMode()"
-                    title="Manuel / Otonom arasında geçiş yap"
-                    style="border: 2px solid var(--text-muted); background: rgba(0,0,0,0.3); cursor: pointer; transition: border-color 0.2s, background 0.2s; user-select: none;">
-                    <span class="info-label">MOD</span>
-                    <span class="info-value" id="systemModeDisplay"
-                        style="font-size: 20px; color: var(--text-primary);">MANUEL</span>
-                </div>
             </div>
 
             <div class="header-right">
@@ -75,468 +53,454 @@
 
         <!-- Main Content -->
         <main class="main-content">
-            <!-- Camera Feed Section -->
-            <section class="camera-section">
-                <div class="camera-feed">
-                    <!-- Radar Grid -->
-                    <div class="radar-grid"></div>
+            <!-- Camera Feed Wrapper -->
+            <div class="camera-wrapper">
+                <!-- Camera Feed Section -->
+                <section class="camera-section">
+                    <div class="camera-feed">
+                        <!-- Radar Grid -->
+                        <div class="radar-grid"></div>
 
-                    <!-- Log Popup System -->
-                    <div class="log-container">
-                        <button class="log-toggle" onclick="toggleLogPin()" title="Log'u sabitle/kaldır">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                <polyline points="14 2 14 8 20 8" />
-                                <line x1="16" y1="13" x2="8" y2="13" />
-                                <line x1="16" y1="17" x2="8" y2="17" />
-                                <polyline points="10 9 9 9 8 9" />
-                            </svg>
-                        </button>
-                        <div class="log-popup" id="logPopup">
-                            <div class="log-header">
-                                <span class="log-title">Sistem Logu</span>
-                                <button class="log-clear" onclick="clearLogs()">Temizle</button>
+                        <!-- Log Popup System -->
+                        <div class="log-container">
+                            <button class="log-toggle" onclick="toggleLogPin()" title="Log'u sabitle/kaldır">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                    <polyline points="14 2 14 8 20 8" />
+                                    <line x1="16" y1="13" x2="8" y2="13" />
+                                    <line x1="16" y1="17" x2="8" y2="17" />
+                                    <polyline points="10 9 9 9 8 9" />
+                                </svg>
+                            </button>
+                            <div class="log-popup" id="logPopup">
+                                <div class="log-header">
+                                    <span class="log-title">Sistem Logu</span>
+                                    <button class="log-clear" onclick="clearLogs()">Temizle</button>
+                                </div>
+                                <div class="log-messages" id="logMessages">
+                                    <!-- Log messages will be inserted here -->
+                                </div>
                             </div>
-                            <div class="log-messages" id="logMessages">
-                                <!-- Log messages will be inserted here -->
+                        </div>
+
+
+
+
+                        <!-- Target Bounding Boxes (Kamera aktifken gizlenecek) -->
+                        <!-- DYNAMICALLY POPULATED BY JS -->
+
+                        <!-- Crosshair -->
+                        <div class="crosshair">
+                            <div class="crosshair-ring">
+                                <div class="crosshair-vertical"></div>
+                            </div>
+                        </div>
+
+
+                        <!-- HUD Overlay -->
+                        <div class="hud-overlay">
+                            <div class="hud-panel">
+                                <div class="hud-item">
+                                    <span class="hud-label">Mesafe</span>
+                                    <span class="hud-value" id="hudDistance">-</span>
+                                </div>
+                                <div class="hud-item">
+                                    <span class="hud-label">Hedef</span>
+                                    <span class="hud-value critical" id="hudTarget">-</span>
+                                </div>
+                            </div>
+                            <div class="hud-panel">
+                                <div class="hud-item">
+                                    <span class="hud-label">Pan</span>
+                                    <span class="hud-value" id="hudPan">-</span>
+                                </div>
+                                <div class="hud-item">
+                                    <span class="hud-label">Tilt</span>
+                                    <span class="hud-value" id="hudTilt">-</span>
+                                </div>
+                            </div>
+                            <div class="hud-panel">
+                                <div class="hud-item">
+                                    <span class="hud-label">Yön</span>
+                                    <span class="hud-value warning" id="hudDirection">-</span>
+                                </div>
+                                <div class="hud-item">
+                                    <span class="hud-label">Hız</span>
+                                    <span class="hud-value" id="hudSpeed">-</span>
+                                </div>
                             </div>
                         </div>
                     </div>
+                </section>
 
-                    <!-- Phase Tracker -->
-                    <div class="phase-tracker" id="phaseTracker">
-                        <div class="phase-item active" id="phase1" data-phase="A1">
-                            <span class="phase-number">1</span>
-                            <span>Duran Hedef</span>
-                        </div>
-                        <div class="phase-item" id="phase2" data-phase="A2">
-                            <span class="phase-number">2</span>
-                            <span>Sürü Saldırısı</span>
-                        </div>
-                        <div class="phase-item" id="phase3" data-phase="A3">
-                            <span class="phase-number">3</span>
-                            <span>Hareketli Hedef</span>
-                        </div>
+                <!-- Camera Bottom Info Bar -->
+                <div class="camera-bottom-bar">
+                    <!-- Mesafe Sensörü -->
+                    <div class="cam-info-box" id="camDistanceBox">
+                        <span class="cam-info-label">📡 MESAFE SENSÖRÜ</span>
+                        <span class="cam-info-value" id="headerDistance">-</span>
                     </div>
 
-
-                    <!-- Target Bounding Boxes (Kamera aktifken gizlenecek) -->
-                    <!-- DYNAMICALLY POPULATED BY JS -->
-
-                    <!-- Crosshair -->
-                    <div class="crosshair">
-                        <div class="crosshair-ring">
-                            <div class="crosshair-vertical"></div>
-                        </div>
+                    <!-- Mod Göstergesi -->
+                    <div class="cam-info-box cam-info-mod" id="modDisplayBox" onclick="toggleSystemMode()"
+                        title="Manuel / Otonom arasında geçiş yap">
+                        <span class="cam-info-label">⚙️ MOD</span>
+                        <span class="cam-info-value" id="systemModeDisplay">MANUEL</span>
                     </div>
 
+                    <!-- ATES BUTONU -->
+                    <button class="cam-fire-btn" id="camFireBtn" onclick="fireWeaponWithBackend()" title="Ateş et">
+                        <span class="cam-info-label">🎯 ATEŞ</span>
+                        <span class="cam-info-value" id="lblFireStatus">HAZIR</span>
+                    </button>
 
-                    <!-- HUD Overlay -->
-                    <div class="hud-overlay">
-                        <div class="hud-panel">
-                            <div class="hud-item">
-                                <span class="hud-label">Mesafe</span>
-                                <span class="hud-value" id="hudDistance">-</span>
-                            </div>
-                            <div class="hud-item">
-                                <span class="hud-label">Hedef</span>
-                                <span class="hud-value critical" id="hudTarget">-</span>
-                            </div>
-                        </div>
-                        <div class="hud-panel">
-                            <div class="hud-item">
-                                <span class="hud-label">Pan</span>
-                                <span class="hud-value" id="hudPan">-</span>
-                            </div>
-                            <div class="hud-item">
-                                <span class="hud-label">Tilt</span>
-                                <span class="hud-value" id="hudTilt">-</span>
-                            </div>
-                        </div>
-                        <div class="hud-panel">
-                            <div class="hud-item">
-                                <span class="hud-label">Yön</span>
-                                <span class="hud-value warning" id="hudDirection">-</span>
-                            </div>
-                            <div class="hud-item">
-                                <span class="hud-label">Hız</span>
-                                <span class="hud-value" id="hudSpeed">-</span>
-                            </div>
-                        </div>
-                    </div>
+                    <!-- EMNİYET TOGGLE -->
+                    <button class="cam-info-box cam-arm-btn" id="armToggleBtn" onclick="toggleArmState()"
+                        title="Emniyet / Armed geçişi">
+                        <span class="cam-info-label">🔒 EMNİYET</span>
+                        <span class="cam-info-value cam-arm-value" id="lblArmStatus">DISARMED</span>
+                    </button>
                 </div>
-            </section>
+
+            </div> <!-- /camera-wrapper -->
 
             <!-- Side Panel -->
             <aside class="side-panel">
-                <!-- PANEL BACK BUTTON (Initially Hidden) -->
-                <button class="panel-back-btn" onclick="resetPanel()">
-                    <span>⬅ GERİ</span>
-                    <span class="panel-active-title"></span>
-                </button>
-
-                <!-- Targets Accordion -->
-                <div class="accordion-item active">
-                    <button class="accordion-header" onclick="toggleAccordion(this)">
-                        <span class="accordion-title"><span class="icon-prefix">💀</span>HEDEFLER</span>
-                        <span class="panel-badge" id="targetCountBadge">0</span>
+                <!-- Scrollable accordion area -->
+                <div class="panel-scroll-area">
+                    <!-- PANEL BACK BUTTON (Initially Hidden) -->
+                    <button class="panel-back-btn" onclick="resetPanel()">
+                        <span>⬅ GERİ</span>
+                        <span class="panel-active-title"></span>
                     </button>
-                    <div class="accordion-content">
 
-                        <div class="target-list-content">
-                            <!-- DYNAMICALLY POPULATED BY JS -->
-                            <div style="padding:10px; color:#666; text-align:center;">Hedefler aranıyor...</div>
+                    <!-- Targets Accordion -->
+                    <div class="accordion-item active">
+                        <button class="accordion-header" onclick="toggleAccordion(this)">
+                            <span class="accordion-title"><span class="icon-prefix">💀</span>HEDEFLER</span>
+                            <span class="panel-badge" id="targetCountBadge">0</span>
+                        </button>
+                        <div class="accordion-content">
+
+                            <div class="target-list-content">
+                                <!-- DYNAMICALLY POPULATED BY JS -->
+                                <div style="padding:10px; color:#666; text-align:center;">Hedefler aranıyor...</div>
+                            </div>
+
                         </div>
-
                     </div>
-                </div>
 
 
 
-                <!-- Movement Control Accordion -->
-                <div class="accordion-item">
-                    <button class="accordion-header" onclick="toggleAccordion(this)">
-                        <span class="accordion-title"><span class="icon-prefix">🦾</span>HAREKET KONTROL</span>
-                        <span class="panel-badge" id="activeControlMethod">KLAVYE</span>
-                    </button>
-                    <div class="accordion-content">
-                        <!-- Aşama 1 Kontrolleri (Duran Hedef) -->
-                        <div class="stage-controls" id="stage1Controls">
+                    <!-- Movement Control Accordion -->
+                    <div class="accordion-item">
+                        <button class="accordion-header" onclick="toggleAccordion(this)">
+                            <span class="accordion-title"><span class="icon-prefix">🦾</span>HAREKET KONTROL</span>
+                            <span class="panel-badge" id="activeControlMethod">KLAVYE</span>
+                        </button>
+                        <div class="accordion-content">
+                            <!-- Aşama 1 Kontrolleri (Duran Hedef) -->
+                            <div class="stage-controls" id="stage1Controls">
 
-                            <!-- Tab Navigation -->
-                            <div class="control-tabs">
-                                <button class="control-tab active" data-tab="keyboard"
-                                    onclick="switchControlTab('keyboard')">
-                                    ⌨️ Klavye Kontrol
-                                </button>
-                                <button class="control-tab" data-tab="screen" onclick="switchControlTab('screen')">
-                                    🎮 Ekran Butonları
-                                </button>
-                                <button class="control-tab" data-tab="joystick" onclick="switchControlTab('joystick')">
-                                    🕹️ Joystick / PS5
-                                </button>
-                            </div>
-
-                            <!-- Tab Content: Klavye Kontrol -->
-                            <div class="control-tab-content active" id="tabKeyboard">
-                                <div class="keyboard-controls">
-                                    <div class="keyboard-grid">
-                                        <div class="key-spacer"></div>
-                                        <div class="key-btn" id="keyUp" data-key="ArrowUp">↑</div>
-                                        <div class="key-spacer"></div>
-                                        <div class="key-btn" id="keyLeft" data-key="ArrowLeft">←</div>
-                                        <div class="key-btn" id="keyDown" data-key="ArrowDown">↓</div>
-                                        <div class="key-btn" id="keyRight" data-key="ArrowRight">→</div>
-                                    </div>
-                                    <button class="fire-key-btn" id="keyboardFireBtn">SPACE (ATEŞ)</button>
-                                    <p class="control-hint">Klavye ok tuşlarıyla yönlendirin, SPACE ile ateşleyin</p>
+                                <!-- Tab Navigation -->
+                                <div class="control-tabs">
+                                    <button class="control-tab active" data-tab="keyboard"
+                                        onclick="switchControlTab('keyboard')">
+                                        ⌨️ Klavye Kontrol
+                                    </button>
+                                    <button class="control-tab" data-tab="screen" onclick="switchControlTab('screen')">
+                                        🎮 Ekran Butonları
+                                    </button>
+                                    <button class="control-tab" data-tab="joystick"
+                                        onclick="switchControlTab('joystick')">
+                                        🕹️ Joystick / PS5
+                                    </button>
                                 </div>
-                            </div>
 
-                            <!-- Tab Content: Ekran Butonları -->
-                            <div class="control-tab-content" id="tabScreen">
-                                <div class="screen-controls">
-                                    <div class="dpad-grid-8">
-                                        <!-- Note: Using mousedown/mouseup for continuous movement -->
-                                        <button class="dpad-btn" data-dir="up-left" onmousedown="startMoving(-0.7, 1.0)"
-                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">↖</button>
-                                        <button class="dpad-btn" data-dir="up" onmousedown="startMoving(0.0, 1.0)"
-                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">↑</button>
-                                        <button class="dpad-btn" data-dir="up-right" onmousedown="startMoving(0.7, 1.0)"
-                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">↗</button>
-                                        <button class="dpad-btn" data-dir="left" onmousedown="startMoving(-1.0, 0.0)"
-                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">←</button>
-                                        <div class="dpad-center"></div>
-                                        <button class="dpad-btn" data-dir="right" onmousedown="startMoving(1.0, 0.0)"
-                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">→</button>
-                                        <button class="dpad-btn" data-dir="down-left"
-                                            onmousedown="startMoving(-0.7, -1.0)" onmouseup="stopMoving()"
-                                            onmouseleave="stopMoving()">↙</button>
-                                        <button class="dpad-btn" data-dir="down" onmousedown="startMoving(0.0, -1.0)"
-                                            onmouseup="stopMoving()" onmouseleave="stopMoving()">↓</button>
-                                        <button class="dpad-btn" data-dir="down-right"
-                                            onmousedown="startMoving(0.7, -1.0)" onmouseup="stopMoving()"
-                                            onmouseleave="stopMoving()">↘</button>
+                                <!-- Tab Content: Klavye Kontrol -->
+                                <div class="control-tab-content active" id="tabKeyboard">
+                                    <div class="keyboard-controls">
+                                        <div class="keyboard-grid">
+                                            <div class="key-spacer"></div>
+                                            <div class="key-btn" id="keyUp" data-key="ArrowUp">↑</div>
+                                            <div class="key-spacer"></div>
+                                            <div class="key-btn" id="keyLeft" data-key="ArrowLeft">←</div>
+                                            <div class="key-btn" id="keyDown" data-key="ArrowDown">↓</div>
+                                            <div class="key-btn" id="keyRight" data-key="ArrowRight">→</div>
+                                        </div>
+                                        <button class="fire-key-btn" id="keyboardFireBtn">SPACE (ATEŞ)</button>
+                                        <p class="control-hint">Klavye ok tuşlarıyla yönlendirin, SPACE ile ateşleyin
+                                        </p>
                                     </div>
-                                    <button class="fire-btn-circle" onclick="fireWeaponWithBackend()">ATEŞ</button>
                                 </div>
-                            </div>
 
-                            <script>
-                                function startMoving(az, el) {
-                                    if (!checkSystemRunning()) return;
-                                    const MOVEMENT_SPEED_SCALE = 1000.0;
-                                    if (window.backend && typeof window.backend.move_manual === 'function') {
-                                        window.backend.move_manual(az * MOVEMENT_SPEED_SCALE, el * MOVEMENT_SPEED_SCALE);
+                                <!-- Tab Content: Ekran Butonları -->
+                                <div class="control-tab-content" id="tabScreen">
+                                    <div class="screen-controls">
+                                        <div class="dpad-grid-8">
+                                            <!-- Note: Using mousedown/mouseup for continuous movement -->
+                                            <button class="dpad-btn" data-dir="up-left"
+                                                onmousedown="startMoving(-0.7, 1.0)" onmouseup="stopMoving()"
+                                                onmouseleave="stopMoving()">↖</button>
+                                            <button class="dpad-btn" data-dir="up" onmousedown="startMoving(0.0, 1.0)"
+                                                onmouseup="stopMoving()" onmouseleave="stopMoving()">↑</button>
+                                            <button class="dpad-btn" data-dir="up-right"
+                                                onmousedown="startMoving(0.7, 1.0)" onmouseup="stopMoving()"
+                                                onmouseleave="stopMoving()">↗</button>
+                                            <button class="dpad-btn" data-dir="left"
+                                                onmousedown="startMoving(-1.0, 0.0)" onmouseup="stopMoving()"
+                                                onmouseleave="stopMoving()">←</button>
+                                            <div class="dpad-center"></div>
+                                            <button class="dpad-btn" data-dir="right"
+                                                onmousedown="startMoving(1.0, 0.0)" onmouseup="stopMoving()"
+                                                onmouseleave="stopMoving()">→</button>
+                                            <button class="dpad-btn" data-dir="down-left"
+                                                onmousedown="startMoving(-0.7, -1.0)" onmouseup="stopMoving()"
+                                                onmouseleave="stopMoving()">↙</button>
+                                            <button class="dpad-btn" data-dir="down"
+                                                onmousedown="startMoving(0.0, -1.0)" onmouseup="stopMoving()"
+                                                onmouseleave="stopMoving()">↓</button>
+                                            <button class="dpad-btn" data-dir="down-right"
+                                                onmousedown="startMoving(0.7, -1.0)" onmouseup="stopMoving()"
+                                                onmouseleave="stopMoving()">↘</button>
+                                        </div>
+                                        <button class="fire-btn-circle" onclick="fireWeaponWithBackend()">ATEŞ</button>
+                                    </div>
+                                </div>
+
+                                <script>
+                                    function startMoving(az, el) {
+                                        if (!checkSystemRunning()) return;
+                                        const MOVEMENT_SPEED_SCALE = 1000.0;
+                                        if (window.backend && typeof window.backend.move_manual === 'function') {
+                                            window.backend.move_manual(az * MOVEMENT_SPEED_SCALE, el * MOVEMENT_SPEED_SCALE);
+                                        }
                                     }
-                                }
 
-                                function stopMoving() {
-                                    // if (!checkSystemRunning()) return; // Always allow stop
-                                    if (window.backend && typeof window.backend.move_manual === 'function') {
-                                        window.backend.move_manual(0.0, 0.0);
+                                    function stopMoving() {
+                                        // if (!checkSystemRunning()) return; // Always allow stop
+                                        if (window.backend && typeof window.backend.move_manual === 'function') {
+                                            window.backend.move_manual(0.0, 0.0);
+                                        }
                                     }
-                                }
-                            </script>
+                                </script>
 
-                            <!-- Tab Content: Joystick/PS5 -->
-                            <div class="control-tab-content" id="tabJoystick">
-                                <div class="joystick-controls">
-                                    <div class="joystick-icon" id="joystickIcon" style="opacity: 0.3; animation: none;">
-                                        🎮</div>
-                                    <h3 class="joystick-status" id="joystickStatus"
-                                        style="color: var(--color-critical);">JOYSTICK BAĞLI DEĞİL</h3>
-                                    <p class="joystick-hint" id="joystickHint1">Lütfen kolu USB üzerinden bağlayın.</p>
-                                    <p class="joystick-hint" id="joystickHint2">Sistem otomatik olarak algılayacaktır.
-                                    </p>
-                                    <div class="joystick-indicator" id="joystickIndicator">
-                                        <span class="indicator-dot disconnected"></span>
-                                        <span>Bağlı Değil</span>
+                                <!-- Tab Content: Joystick/PS5 -->
+                                <div class="control-tab-content" id="tabJoystick">
+                                    <div class="joystick-controls">
+                                        <div class="joystick-icon" id="joystickIcon"
+                                            style="opacity: 0.3; animation: none;">
+                                            🎮</div>
+                                        <h3 class="joystick-status" id="joystickStatus"
+                                            style="color: var(--color-critical);">JOYSTICK BAĞLI DEĞİL</h3>
+                                        <p class="joystick-hint" id="joystickHint1">Lütfen kolu USB üzerinden bağlayın.
+                                        </p>
+                                        <p class="joystick-hint" id="joystickHint2">Sistem otomatik olarak
+                                            algılayacaktır.
+                                        </p>
+                                        <div class="joystick-indicator" id="joystickIndicator">
+                                            <span class="indicator-dot disconnected"></span>
+                                            <span>Bağlı Değil</span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        </div>
 
-                        <!-- Aşama 2 Kontrolleri (Sürü Saldırısı - Otonom Mod) -->
-                        <div class="stage-controls hidden" id="stage2Controls">
-                            <h4 class="stage-title">🤖 OTONOM MOD - SÜRÜ SALDIRISI</h4>
+                            <!-- Aşama 2 Kontrolleri (Sürü Saldırısı - Otonom Mod) -->
+                            <div class="stage-controls hidden" id="stage2Controls">
+                                <h4 class="stage-title">🤖 OTONOM MOD - SÜRÜ SALDIRISI</h4>
 
-                            <!-- RADAR TETİKLE -->
-                            <button class="radar-trigger-btn" onclick="triggerRadar()">
-                                🔍 RADAR TETİKLE
-                            </button>
-
-
-
-                            <!-- ATEŞ MODU -->
-                            <div class="fire-mode-control">
-                                <span class="mode-label">ATEŞ MODU:</span>
-                                <span class="mode-value" id="fireModeValue">OTONOM</span>
-                                <button class="mode-toggle-mini" onclick="toggleFireMode()"
-                                    title="Mod Değiştir">⚙️</button>
-                            </div>
-
-                            <!-- MESAFE GİR -->
-                            <div class="min-distance-input">
-                                <label for="minFireDistance">Min Atış Mesafesi (m)</label>
-                                <input type="number" class="spinbox-input" id="minFireDistance" value="5" min="1"
-                                    max="100">
-                                <button class="btn-mini-save" onclick="saveMinDistance()" title="Kaydet">💾</button>
-                            </div>
-
-                            <p class="control-hint">Sistem otonom modda hedefleri otomatik tespit, takip ve imha
-                                edecektir.</p>
-                        </div>
-
-                        <!-- ... -->
-
-
-
-
-                        <!-- Aşama 3 Kontrolleri (Hareketli Hedef - Seçici Otonom) -->
-                        <div class="stage-controls hidden" id="stage3Controls">
-                            <h4 class="stage-title">🎯 SEÇİCİ OTONOM KONFİGÜRASYONU</h4>
-
-                            <!-- Operasyon Kontrolü -->
-                            <div class="operation-control-section">
-                                <button class="tracking-btn" onclick="startTracking()">
-                                    TAKİBİ BAŞLAT (START TRACKING)
+                                <!-- RADAR TETİKLE -->
+                                <button class="radar-trigger-btn" onclick="triggerRadar()">
+                                    🔍 RADAR TETİKLE
                                 </button>
 
-                                <div class="fire-mode-radios">
-                                    <label class="radio-label">
-                                        <input type="radio" name="stage3FireMode" value="auto" checked
-                                            onchange="updateStage3FireMode()">
-                                        <span>OTONOM ATIŞ (AUTO)</span>
-                                    </label>
-                                    <label class="radio-label">
-                                        <input type="radio" name="stage3FireMode" value="manual"
-                                            onchange="updateStage3FireMode()">
-                                        <span>MANUEL ATIŞ</span>
-                                    </label>
+
+
+                                <!-- ATEŞ MODU -->
+                                <div class="fire-mode-control">
+                                    <span class="mode-label">ATEŞ MODU:</span>
+                                    <span class="mode-value" id="fireModeValue">OTONOM</span>
+                                    <button class="mode-toggle-mini" onclick="toggleFireMode()"
+                                        title="Mod Değiştir">⚙️</button>
                                 </div>
 
-                                <button class="manual-fire-btn" id="manualFireBtn" onclick="manualFire()">
-                                    ATEŞ ET (MANUEL)
+                                <!-- MESAFE GİR -->
+                                <div class="min-distance-input">
+                                    <label for="minFireDistance">Min Atış Mesafesi (m)</label>
+                                    <input type="number" class="spinbox-input" id="minFireDistance" value="5" min="1"
+                                        max="100">
+                                    <button class="btn-mini-save" onclick="saveMinDistance()" title="Kaydet">💾</button>
+                                </div>
+
+                                <p class="control-hint">Sistem otonom modda hedefleri otomatik tespit, takip ve imha
+                                    edecektir.</p>
+                            </div>
+
+                            <!-- ... -->
+
+
+
+
+                            <!-- Aşama 3 Kontrolleri (Hareketli Hedef - Seçici Otonom) -->
+                            <div class="stage-controls hidden" id="stage3Controls">
+                                <h4 class="stage-title">🎯 SEÇİCİ OTONOM KONFİGÜRASYONU</h4>
+
+                                <!-- Operasyon Kontrolü -->
+                                <div class="operation-control-section">
+                                    <button class="tracking-btn" onclick="startTracking()">
+                                        TAKİBİ BAŞLAT (START TRACKING)
+                                    </button>
+
+                                    <div class="fire-mode-radios">
+                                        <label class="radio-label">
+                                            <input type="radio" name="stage3FireMode" value="auto" checked
+                                                onchange="updateStage3FireMode()">
+                                            <span>OTONOM ATIŞ (AUTO)</span>
+                                        </label>
+                                        <label class="radio-label">
+                                            <input type="radio" name="stage3FireMode" value="manual"
+                                                onchange="updateStage3FireMode()">
+                                            <span>MANUEL ATIŞ</span>
+                                        </label>
+                                    </div>
+
+                                    <button class="manual-fire-btn" id="manualFireBtn" onclick="manualFire()">
+                                        ATEŞ ET (MANUEL)
+                                    </button>
+                                </div>
+
+                                <!-- Hedef Kuralları Tablosu -->
+                                <div class="target-rules-section">
+                                    <div class="rules-header">
+                                        <span>Hedef Tipi</span>
+                                        <span>Aktif</span>
+                                        <span>Min (m)</span>
+                                        <span>Max (m)</span>
+                                    </div>
+
+                                    <div class="target-rule-row" data-target="F16">
+                                        <span class="target-name">F16</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkF16" checked
+                                            onchange="validateCheckboxSelection()">
+                                        <input type="number" class="rule-input" id="minF16" value="10" min="0"
+                                            max="100">
+                                        <input type="number" class="rule-input" id="maxF16" value="15" min="0"
+                                            max="100">
+                                    </div>
+
+                                    <div class="target-rule-row" data-target="HELICOPTER">
+                                        <span class="target-name">HELICOPTER</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkHelicopter" checked
+                                            onchange="validateCheckboxSelection()">
+                                        <input type="number" class="rule-input" id="minHelicopter" value="5" min="0"
+                                            max="100">
+                                        <input type="number" class="rule-input" id="maxHelicopter" value="15" min="0"
+                                            max="100">
+                                    </div>
+
+                                    <div class="target-rule-row" data-target="ROCKET">
+                                        <span class="target-name">ROCKET</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkRocket" checked
+                                            onchange="validateCheckboxSelection()">
+                                        <input type="number" class="rule-input" id="minRocket" value="5" min="0"
+                                            max="100">
+                                        <input type="number" class="rule-input" id="maxRocket" value="15" min="0"
+                                            max="100">
+                                    </div>
+
+                                    <div class="target-rule-row" data-target="UAV">
+                                        <span class="target-name">UAV</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkUAV" checked
+                                            onchange="validateCheckboxSelection()">
+                                        <input type="number" class="rule-input" id="minUAV" value="0" min="0" max="100">
+                                        <input type="number" class="rule-input" id="maxUAV" value="15" min="0"
+                                            max="100">
+                                    </div>
+
+                                    <div class="target-rule-row" data-target="MINI_UAV">
+                                        <span class="target-name">MINI_UAV</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkMiniUAV" checked
+                                            onchange="validateCheckboxSelection()">
+                                        <input type="number" class="rule-input" id="minMiniUAV" value="0" min="0"
+                                            max="100">
+                                        <input type="number" class="rule-input" id="maxMiniUAV" value="15" min="0"
+                                            max="100">
+                                    </div>
+                                </div>
+
+                                <button class="save-settings-btn" onclick="saveTargetSettings()">
+                                    💾 AYARLARI KAYDET VE UYGULA
                                 </button>
                             </div>
-
-                            <!-- Hedef Kuralları Tablosu -->
-                            <div class="target-rules-section">
-                                <div class="rules-header">
-                                    <span>Hedef Tipi</span>
-                                    <span>Aktif</span>
-                                    <span>Min (m)</span>
-                                    <span>Max (m)</span>
-                                </div>
-
-                                <div class="target-rule-row" data-target="F16">
-                                    <span class="target-name">F16</span>
-                                    <input type="checkbox" class="target-checkbox" id="chkF16" checked
-                                        onchange="validateCheckboxSelection()">
-                                    <input type="number" class="rule-input" id="minF16" value="10" min="0" max="100">
-                                    <input type="number" class="rule-input" id="maxF16" value="15" min="0" max="100">
-                                </div>
-
-                                <div class="target-rule-row" data-target="HELICOPTER">
-                                    <span class="target-name">HELICOPTER</span>
-                                    <input type="checkbox" class="target-checkbox" id="chkHelicopter" checked
-                                        onchange="validateCheckboxSelection()">
-                                    <input type="number" class="rule-input" id="minHelicopter" value="5" min="0"
-                                        max="100">
-                                    <input type="number" class="rule-input" id="maxHelicopter" value="15" min="0"
-                                        max="100">
-                                </div>
-
-                                <div class="target-rule-row" data-target="ROCKET">
-                                    <span class="target-name">ROCKET</span>
-                                    <input type="checkbox" class="target-checkbox" id="chkRocket" checked
-                                        onchange="validateCheckboxSelection()">
-                                    <input type="number" class="rule-input" id="minRocket" value="5" min="0" max="100">
-                                    <input type="number" class="rule-input" id="maxRocket" value="15" min="0" max="100">
-                                </div>
-
-                                <div class="target-rule-row" data-target="UAV">
-                                    <span class="target-name">UAV</span>
-                                    <input type="checkbox" class="target-checkbox" id="chkUAV" checked
-                                        onchange="validateCheckboxSelection()">
-                                    <input type="number" class="rule-input" id="minUAV" value="0" min="0" max="100">
-                                    <input type="number" class="rule-input" id="maxUAV" value="15" min="0" max="100">
-                                </div>
-
-                                <div class="target-rule-row" data-target="MINI_UAV">
-                                    <span class="target-name">MINI_UAV</span>
-                                    <input type="checkbox" class="target-checkbox" id="chkMiniUAV" checked
-                                        onchange="validateCheckboxSelection()">
-                                    <input type="number" class="rule-input" id="minMiniUAV" value="0" min="0" max="100">
-                                    <input type="number" class="rule-input" id="maxMiniUAV" value="15" min="0"
-                                        max="100">
-                                </div>
-                            </div>
-
-                            <button class="save-settings-btn" onclick="saveTargetSettings()">
-                                💾 AYARLARI KAYDET VE UYGULA
-                            </button>
                         </div>
                     </div>
-                </div>
 
-                <!-- Restricted Zone Accordion (Separated) -->
-                <div class="accordion-item">
-                    <button class="accordion-header" onclick="toggleAccordion(this)">
-                        <span class="accordion-title"><span class="icon-prefix">☢️</span>YASAK BÖLGE YÖNETİMİ</span>
-                    </button>
-                    <div class="accordion-content">
-                        <div class="restricted-zone-controls" style="margin-top:0;">
-                            <div class="restricted-inputs">
-                                <div class="restricted-input-group">
-                                    <label>Min Pan</label>
-                                    <input type="number" class="spinbox-input" id="restrictedMinPan" value="-30">
+                    <!-- Restricted Zone Accordion (Separated) -->
+                    <div class="accordion-item">
+                        <button class="accordion-header" onclick="toggleAccordion(this)">
+                            <span class="accordion-title"><span class="icon-prefix">☢️</span>YASAK BÖLGE YÖNETİMİ</span>
+                        </button>
+                        <div class="accordion-content">
+                            <div class="restricted-zone-controls" style="margin-top:0;">
+                                <div class="restricted-inputs">
+                                    <div class="restricted-input-group">
+                                        <label>Min Pan</label>
+                                        <input type="number" class="spinbox-input" id="restrictedMinPan" value="-30">
+                                    </div>
+                                    <div class="restricted-input-group">
+                                        <label>Max Pan</label>
+                                        <input type="number" class="spinbox-input" id="restrictedMaxPan" value="30">
+                                    </div>
+                                    <div class="restricted-input-group">
+                                        <label>Min Tilt</label>
+                                        <input type="number" class="spinbox-input" id="restrictedMinTilt" value="-10">
+                                    </div>
+                                    <div class="restricted-input-group">
+                                        <label>Max Tilt</label>
+                                        <input type="number" class="spinbox-input" id="restrictedMaxTilt" value="45">
+                                    </div>
                                 </div>
-                                <div class="restricted-input-group">
-                                    <label>Max Pan</label>
-                                    <input type="number" class="spinbox-input" id="restrictedMaxPan" value="30">
-                                </div>
-                                <div class="restricted-input-group">
-                                    <label>Min Tilt</label>
-                                    <input type="number" class="spinbox-input" id="restrictedMinTilt" value="-10">
-                                </div>
-                                <div class="restricted-input-group">
-                                    <label>Max Tilt</label>
-                                    <input type="number" class="spinbox-input" id="restrictedMaxTilt" value="45">
-                                </div>
-                            </div>
-                            <label class="restricted-checkbox">
-                                <input type="checkbox" id="chkRestrictedZoneActive">
-                                <span>Yasak Bölge Sınırlarını Aktifleştir</span>
-                            </label>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Fire Control Accordion -->
-                <div class="accordion-item">
-                    <button class="accordion-header" onclick="toggleAccordion(this)">
-                        <span class="accordion-title"><span class="icon-prefix">☠️</span>ATEŞ KONTROL</span>
-                    </button>
-                    <div class="accordion-content">
-                        <!-- Fire Buttons -->
-                        <div class="fire-buttons">
-                            <button class="fire-btn-large btn-fire-main" id="btnFire"
-                                onclick="fireWeaponWithBackend()">🎯
-                                ATEŞ</button>
-                            <button class="fire-btn-large btn-fire-stop" id="btnFireStop" onclick="stopFire()">ATEŞİ
-                                KES</button>
-                            <button class="fire-btn-large btn-arm" id="btnArmSystem"
-                                onclick="armSystemWithBackend()">SİSTEMİ
-                                HAZIRLA</button>
-                            <button class="fire-btn-large btn-disarm" id="btnDisarmSystem"
-                                onclick="disarmSystemWithBackend()">GÜVENLİĞE AL</button>
-                        </div>
-
-                        <!-- Fire Status -->
-                        <div class="fire-status">
-                            <div class="status-item">
-                                <span class="status-item-label">Ateş Durumu</span>
-                                <span class="status-item-value status-ready" id="lblFireStatus">HAZIR</span>
-                            </div>
-
-                            <div class="status-item">
-                                <span class="status-item-label">Arm Durumu</span>
-                                <span class="status-item-value status-disarmed" id="lblArmStatus">DISARMED</span>
+                                <label class="restricted-checkbox">
+                                    <input type="checkbox" id="chkRestrictedZoneActive">
+                                    <span>Yasak Bölge Sınırlarını Aktifleştir</span>
+                                </label>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- PID Özet - Sabit Kompakt Panel -->
-                <div
-                    style="padding: 8px 10px; border-top: 1px solid rgba(255,255,255,0.07); background: rgba(0,0,0,0.25);">
-                    <div
-                        style="font-size: 0.7em; color: #666; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px;">
-                        ⚙️ PID Güncel Değerleri</div>
-                    <!-- Azimut Satırı -->
-                    <div style="display:flex; align-items:center; gap:4px; margin-bottom:4px; font-size:0.72em;">
-                        <span style="color:var(--color-primary); font-weight:700; min-width:22px;">↔</span>
-                        <span style="color:#666;">Kp</span><span id="pidDisplay_azKp"
-                            style="color:#ccc; font-weight:600; margin-right:6px;">1.0</span>
-                        <span style="color:#666;">Ki</span><span id="pidDisplay_azKi"
-                            style="color:#ccc; font-weight:600; margin-right:6px;">0.05</span>
-                        <span style="color:#666;">Kd</span><span id="pidDisplay_azKd"
-                            style="color:#ccc; font-weight:600; margin-right:6px;">0.1</span>
-                        <span style="color:var(--color-primary); font-weight:600; margin-left:auto;"><span
-                                id="pidDisplay_azMaxSpeed">90</span>°/s</span>
-                    </div>
-                    <!-- Elevasyon Satırı -->
-                    <div style="display:flex; align-items:center; gap:4px; margin-bottom:4px; font-size:0.72em;">
-                        <span style="color:var(--color-success); font-weight:700; min-width:22px;">↕</span>
-                        <span style="color:#666;">Kp</span><span id="pidDisplay_elKp"
-                            style="color:#ccc; font-weight:600; margin-right:6px;">1.2</span>
-                        <span style="color:#666;">Ki</span><span id="pidDisplay_elKi"
-                            style="color:#ccc; font-weight:600; margin-right:6px;">0.03</span>
-                        <span style="color:#666;">Kd</span><span id="pidDisplay_elKd"
-                            style="color:#ccc; font-weight:600; margin-right:6px;">0.08</span>
-                        <span style="color:var(--color-success); font-weight:600; margin-left:auto;"><span
-                                id="pidDisplay_elMaxSpeed">60</span>°/s</span>
-                    </div>
-                    <!-- Motor Satırı -->
-                    <div style="display:flex; align-items:center; gap:4px; font-size:0.72em;">
-                        <span style="color:var(--color-warning); font-weight:700; min-width:22px;">🔧</span>
-                        <span style="color:#666;">DZ</span><span id="pidDisplay_deadzone"
-                            style="color:#ccc; font-weight:600; margin-right:6px;">0.5°</span>
-                        <span style="color:#666;">Yum</span><span id="pidDisplay_smoothing"
-                            style="color:#ccc; font-weight:600; margin-right:6px;">0.3</span>
-                        <span style="color:#666;">İv</span><span id="pidDisplay_accel"
-                            style="color:#ccc; font-weight:600; margin-right:6px;">50</span>
-                        <span style="color:#666;">Fren</span><span id="pidDisplay_brake"
-                            style="color:#ccc; font-weight:600;">0.8</span>
-                    </div>
-                </div>
 
-                <!-- Bottom Panel Footer: Fire Status -->
-                <div class="system-footer-status">
-                    <div class="footer-fire-status ready" id="footerFireStatus">
-                        SİSTEM ÇALIŞIYOR
+
+                </div> <!-- /panel-scroll-area -->
+
+                <!-- Alt PID Bar -->
+                <div class="side-bottom-bar">
+                    <!-- PID Ozet -->
+                    <div class="bottom-pid-row">
+                        <span class="pid-row-head">↔ PID</span>
+                        <span class="pid-mini-lbl">Kp</span><span class="pid-mini-val" id="pidDisplay_azKp">1.0</span>
+                        <span class="pid-mini-lbl">Ki</span><span class="pid-mini-val" id="pidDisplay_azKi">0.05</span>
+                        <span class="pid-mini-lbl">Kd</span><span class="pid-mini-val" id="pidDisplay_azKd">0.1</span>
+                        <span class="pid-mini-speed" id="pidDisplay_azMaxSpeed">90</span><span
+                            class="pid-mini-lbl">°/s</span>
+                    </div>
+                    <div class="bottom-pid-row">
+                        <span class="pid-row-head" style="color:var(--color-success)">↕ PID</span>
+                        <span class="pid-mini-lbl">Kp</span><span class="pid-mini-val" id="pidDisplay_elKp">1.2</span>
+                        <span class="pid-mini-lbl">Ki</span><span class="pid-mini-val" id="pidDisplay_elKi">0.03</span>
+                        <span class="pid-mini-lbl">Kd</span><span class="pid-mini-val" id="pidDisplay_elKd">0.08</span>
+                        <span class="pid-mini-speed" id="pidDisplay_elMaxSpeed">60</span><span
+                            class="pid-mini-lbl">°/s</span>
+                    </div>
+                    <div class="bottom-pid-row">
+                        <span class="pid-row-head" style="color:var(--color-warning)">🔧 MOT</span>
+                        <span class="pid-mini-lbl">DZ</span><span class="pid-mini-val"
+                            id="pidDisplay_deadzone">0.5°</span>
+                        <span class="pid-mini-lbl">Yum</span><span class="pid-mini-val"
+                            id="pidDisplay_smoothing">0.3</span>
+                        <span class="pid-mini-lbl">İv</span><span class="pid-mini-val" id="pidDisplay_accel">50</span>
+                        <span class="pid-mini-lbl">Fren</span><span class="pid-mini-val"
+                            id="pidDisplay_brake">0.8</span>
                     </div>
                 </div>
             </aside>

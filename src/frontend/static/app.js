@@ -81,6 +81,48 @@ function applyModeDisplay() {
 }
 
 // ============================================
+// EMNİYET TOGGLE (Disarmed / Armed)
+// ============================================
+function toggleArmState() {
+    if (!checkSystemRunning()) return;
+
+    isArmed = !isArmed;
+    applyArmDisplay();
+
+    if (window.backend) {
+        if (isArmed && typeof window.backend.arm_system === 'function') {
+            window.backend.arm_system();
+        } else if (!isArmed && typeof window.backend.disarm_system === 'function') {
+            window.backend.disarm_system();
+        }
+    }
+
+    addLog(`🔒 Emniyet: ${isArmed ? 'ARMED 🔴' : 'DISARMED 🟡'}`, isArmed ? 'error' : 'warning');
+}
+
+function applyArmDisplay() {
+    const armBtn = document.getElementById('armToggleBtn');
+    const armVal = document.getElementById('lblArmStatus');
+    if (!armVal) return;
+
+    if (isArmed) {
+        armVal.textContent = 'ARMED';
+        if (armBtn) {
+            armBtn.classList.add('armed');
+            armBtn.querySelector('.cam-info-label').textContent = '🔓 EMNİYET';
+        }
+    } else {
+        armVal.textContent = 'DISARMED';
+        if (armBtn) {
+            armBtn.classList.remove('armed');
+            armBtn.querySelector('.cam-info-label').textContent = '🔒 EMNİYET';
+        }
+    }
+}
+
+
+
+// ============================================
 // LOG POPUP SYSTEM
 // ============================================
 let logPinned = false;
@@ -429,8 +471,10 @@ function selectTarget(element) {
     const targetName = element.querySelector('.target-name').textContent;
     const distance = element.querySelector('.detail-value').textContent;
 
-    document.querySelector('.hud-value.critical').textContent = targetName;
-    document.querySelectorAll('.hud-value')[0].textContent = distance;
+    const criticalHud = document.querySelector('.hud-value.critical');
+    if (criticalHud) criticalHud.textContent = targetName;
+    const hudValues = document.querySelectorAll('.hud-value');
+    if (hudValues[0]) hudValues[0].textContent = distance;
 
     // Log the action
     const classification = element.classList.contains('enemy') ? 'Düşman' : 'Dost';
@@ -463,7 +507,8 @@ function toggleMode(button) {
 function cycleStage() {
     currentStageIndex = (currentStageIndex + 1) % stages.length;
     const newStage = stages[currentStageIndex];
-    document.getElementById('stageValue').textContent = newStage;
+    const stageValueEl = document.getElementById('stageValue');
+    if (stageValueEl) stageValueEl.textContent = newStage;
 
     // Phase Tracker güncelle
     updatePhaseTracker(newStage);
@@ -488,17 +533,22 @@ function updatePhaseTracker(stage) {
     });
 
     // Seçilen aşamaya göre aktif yap
+    const p1 = document.getElementById('phase1');
+    const p2 = document.getElementById('phase2');
+    const p3 = document.getElementById('phase3');
+
     if (stage === 'A1') {
-        document.getElementById('phase1').classList.add('active');
+        if (p1) p1.classList.add('active');
     } else if (stage === 'A2') {
-        document.getElementById('phase1').classList.add('completed');
-        document.getElementById('phase2').classList.add('active');
+        if (p1) p1.classList.add('completed');
+        if (p2) p2.classList.add('active');
     } else if (stage === 'A3') {
-        document.getElementById('phase1').classList.add('completed');
-        document.getElementById('phase2').classList.add('completed');
-        document.getElementById('phase3').classList.add('active');
+        if (p1) p1.classList.add('completed');
+        if (p2) p2.classList.add('completed');
+        if (p3) p3.classList.add('active');
     }
 }
+
 
 // ============================================
 // STAGE 2 & 3 LOGIC
@@ -808,19 +858,18 @@ function updateScore(points) {
 
 // Fire action
 function fire() {
-    const fireBtn = document.querySelector('.fire-btn');
+    // camera bar'daki yeni ateş butonuna animasyon ver
+    const fireBtn = document.getElementById('camFireBtn') || document.querySelector('.fire-btn');
 
-    // Button Animation
-    fireBtn.style.transform = 'scale(0.95)';
-    fireBtn.style.boxShadow = '0 0 40px rgba(255, 59, 59, 0.9)';
+    if (fireBtn) {
+        fireBtn.style.transform = 'scale(0.95)';
+        fireBtn.style.boxShadow = '0 0 40px rgba(255, 59, 59, 0.9)';
+        setTimeout(() => {
+            fireBtn.style.transform = '';
+            fireBtn.style.boxShadow = '';
+        }, 200);
+    }
 
-    // Sound Effect Simulation (Log)
-    // addLog('Ateşlendi!', 'error');
-
-    setTimeout(() => {
-        fireBtn.style.transform = '';
-        fireBtn.style.boxShadow = '';
-    }, 200);
 
     // Logic for Hit and Score
     const selectedCard = document.querySelector('.target-card.selected');
@@ -1087,23 +1136,29 @@ function fireWeapon() {
     isFiring = true;
     ammoCount--;
 
-    // Increment Destroyed Counter Logic
+    // Increment Destroyed Counter Logic (null-safe)
     const counterEl = document.getElementById('destroyedCounter');
-    let currentCount = parseInt(counterEl.textContent) || 0;
-    currentCount++;
-    counterEl.textContent = currentCount;
+    if (counterEl) {
+        let currentCount = parseInt(counterEl.textContent) || 0;
+        counterEl.textContent = currentCount + 1;
+    }
 
     updateFireStatus();
     addLog('🔥 ATEŞ!', 'error');
 
-    // Visual feedback
-    const btn = document.getElementById('btnFire');
-    btn.style.transform = 'scale(0.95)';
-    setTimeout(() => {
-        btn.style.transform = '';
-        isFiring = false;
-        updateFireStatus();
-    }, 200);
+    // Visual feedback - camera bar fire button'a animasyon ver
+    const btn = document.getElementById('camFireBtn') || document.getElementById('btnFire');
+    if (btn) {
+        btn.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            btn.style.transform = '';
+            isFiring = false;
+            updateFireStatus();
+        }, 200);
+    } else {
+        setTimeout(() => { isFiring = false; updateFireStatus(); }, 200);
+    }
+
 }
 
 // ============================================
@@ -1210,48 +1265,59 @@ function disarmSystem() {
 }
 
 function updateFireStatus() {
+    // Ateş durumu - camera bar'daki buton
     const fireStatus = document.getElementById('lblFireStatus');
     const armStatus = document.getElementById('lblArmStatus');
     const ammoStatus = document.getElementById('lblAmmoStatus');
-
+    const armBtn = document.getElementById('armToggleBtn');
     const footerStatus = document.getElementById('footerFireStatus');
 
-    // Fire status
-    if (isFiring) {
-        fireStatus.textContent = 'ATEŞLENİYOR';
-        fireStatus.className = 'status-item-value status-firing';
-        if (footerStatus) {
+    // --- Ateş Durumu ---
+    if (fireStatus) {
+        if (isFiring) {
+            fireStatus.textContent = 'ATEŞLENİYOR';
+        } else if (isArmed) {
+            fireStatus.textContent = 'HAZIR';
+        } else {
+            fireStatus.textContent = 'GÜVENLİ';
+        }
+    }
+
+    // --- Emniyet Durumu ---
+    if (armStatus) {
+        armStatus.textContent = isArmed ? 'ARMED' : 'DISARMED';
+        // cam-arm-btn class güncelle
+        if (armBtn) {
+            if (isArmed) {
+                armBtn.classList.add('armed');
+                const lbl = armBtn.querySelector('.cam-info-label');
+                if (lbl) lbl.textContent = '🔓 EMNİYET';
+            } else {
+                armBtn.classList.remove('armed');
+                const lbl = armBtn.querySelector('.cam-info-label');
+                if (lbl) lbl.textContent = '🔒 EMNİYET';
+            }
+        }
+    }
+
+    // --- Ammo ---
+    if (ammoStatus) ammoStatus.textContent = `${ammoCount} / ${maxAmmo}`;
+
+    // --- Footer (varsa) ---
+    if (footerStatus) {
+        if (isFiring) {
             footerStatus.textContent = 'ATEŞ EDİLİYOR';
             footerStatus.className = 'footer-fire-status firing';
-        }
-    } else if (isArmed) {
-        fireStatus.textContent = 'HAZIR';
-        fireStatus.className = 'status-item-value status-ready';
-        if (footerStatus) {
+        } else if (isArmed) {
             footerStatus.textContent = 'SİSTEM HAZIR';
             footerStatus.className = 'footer-fire-status ready';
-        }
-    } else {
-        fireStatus.textContent = 'GÜVENLİ';
-        fireStatus.className = 'status-item-value status-safe';
-        if (footerStatus) {
+        } else {
             footerStatus.textContent = 'SİSTEM DURDU';
             footerStatus.className = 'footer-fire-status stopped';
         }
     }
-
-    // Arm status
-    if (isArmed) {
-        armStatus.textContent = 'ARMED';
-        armStatus.className = 'status-item-value status-armed';
-    } else {
-        armStatus.textContent = 'DISARMED';
-        armStatus.className = 'status-item-value status-disarmed';
-    }
-
-    // Ammo status
-    ammoStatus.textContent = `${ammoCount} / ${maxAmmo}`;
 }
+
 
 // ============================================
 // VIDEO AND TELEMETRY UPDATE FUNCTIONS (Called by Python Backend)
