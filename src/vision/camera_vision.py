@@ -142,7 +142,13 @@ class CameraVisionProvider(IVisionProvider):
                 print(f"Hata: Kamera kaynağı {source} açılamadı")
                 self.cap = None
             else:
-                print(f"Kamera başlatıldı: kaynak {source}")
+                # Kamera çözünürlüğünü Config'den ayarla
+                self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, Config.CAMERA_WIDTH)
+                self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, Config.CAMERA_HEIGHT)
+                self.cap.set(cv2.CAP_PROP_FPS, Config.CAMERA_FPS)
+                actual_w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                actual_h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                print(f"Kamera başlatıldı: kaynak {source}, çözünürlük {actual_w}x{actual_h}")
         except Exception as e:
             print(f"Kamera hatası: {e}")
             self.cap = None

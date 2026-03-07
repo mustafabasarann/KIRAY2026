@@ -1335,42 +1335,52 @@ function updateFireStatus() {
 // Track camera state to avoid log spam
 let cameraWasActive = false;
 
-// Function to update video frame from base64 JPEG data
-window.updateVideoFrame = function (b64) {
-    // Only log once when camera first becomes active
-    if (!cameraWasActive) {
-        setCameraActiveInternal(true);
-        cameraWasActive = true;
-    }
+// MJPEG Stream başlatma — Python backend'den çağrılır
+window.startMJPEGStream = function (port) {
+    const container = document.querySelector('.camera-feed');
+    if (!container) return;
 
     let img = document.getElementById('videoFrame');
     if (!img) {
-        const container = document.querySelector('.camera-feed');
-        if (container) {
-            img = document.createElement('img');
-            img.id = 'videoFrame';
-            // WINDOWS TEARING FIX: Add will-change to force GPU layer
-            img.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; pointer-events:none; will-change:transform; transform:translateZ(0);';
-            container.prepend(img);
-        }
+        img = document.createElement('img');
+        img.id = 'videoFrame';
+        img.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; pointer-events:none; will-change:transform; transform:translateZ(0);';
+        container.prepend(img);
     }
-    if (img) {
-        // SMOOTH UPDATE: Preload image before displaying to prevent flicker
-        const newSrc = 'data:image/jpeg;base64,' + b64;
 
-        // If image already has content, preload in background
-        if (img.src && img.src.length > 0) {
-            const tempImg = new Image();
-            tempImg.onload = function () {
-                img.src = newSrc;
-            };
-            tempImg.src = newSrc;
-        } else {
-            // First frame, set directly
-            img.src = newSrc;
+    // MJPEG stream URL — tarayıcı native olarak sürekli günceller
+    const streamUrl = 'http://127.0.0.1:' + port + '/video_feed';
+    img.src = streamUrl;
+
+    img.onloadstart = function () {
+        if (!cameraWasActive) {
+            setCameraActiveInternal(true);
+            cameraWasActive = true;
         }
-    }
+    };
+
+    // İlk frame yüklendiğinde de aktif olarak işaretle
+    img.onload = function () {
+        if (!cameraWasActive) {
+            setCameraActiveInternal(true);
+            cameraWasActive = true;
+        }
+    };
+
+    img.onerror = function () {
+        // Stream bağlantı hatası — 2 saniye sonra tekrar dene
+        console.warn('[MJPEG] Stream bağlantı hatası, yeniden deneniyor...');
+        setTimeout(function () {
+            img.src = streamUrl + '?retry=' + Date.now();
+        }, 2000);
+    };
+
+    console.log('[MJPEG] Stream başlatıldı: ' + streamUrl);
+    addLog('📡 MJPEG video stream bağlandı', 'success');
 };
+
+// Backward compat: updateVideoFrame artık kullanılmıyor, ama çağrılırsa sessizce yok say
+window.updateVideoFrame = function () { };
 
 // Internal camera active (no log spam)
 function setCameraActiveInternal(active) {
@@ -1399,70 +1409,82 @@ window.updateTelemetry = function (az, el, dist) {
 };
 
 
-// Function to Draw YOLO Detections overlay AND Update Side Panel List
+// Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
 window.updateDetections = function (detections) {
-    // 1. Draw Overlays
-    let overlayContainer = document.getElementById('detectionOverlay');
-    if (!overlayContainer) {
+    // 1. Draw Overlays with Canvas 2D API (donanım hızlandırmalı)
+    let canvas = document.getElementById('detectionCanvas');
+    if (!canvas) {
         const cameraFeed = document.querySelector('.camera-feed');
         if (cameraFeed) {
-            overlayContainer = document.createElement('div');
-            overlayContainer.id = 'detectionOverlay';
-            overlayContainer.style.cssText = 'position:absolute; inset:0; pointer-events:none; z-index:2; overflow:hidden;';
-            cameraFeed.appendChild(overlayContainer);
+            canvas = document.createElement('canvas');
+            canvas.id = 'detectionCanvas';
+            canvas.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2;';
+            cameraFeed.appendChild(canvas);
         }
     }
 
-    if (overlayContainer) {
-        overlayContainer.innerHTML = '';
-        // const frameW = 640; // Removed, using normalized coords
-        // const frameH = 480;
+    if (canvas) {
+        // Canvas boyutunu container'a eşitle (HiDPI desteği ile)
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const targetW = Math.round(rect.width * dpr);
+        const targetH = Math.round(rect.height * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+        }
+
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        const cw = rect.width;
+        const ch = rect.height;
 
         detections.forEach(det => {
-            // Backend artık normalize (0.0 - 1.0) gönderiyor
             const [nx1, ny1, nx2, ny2] = det.bbox;
 
-            const left = nx1 * 100;
-            const top = ny1 * 100;
-            const width = (nx2 - nx1) * 100;
-            const height = (ny2 - ny1) * 100;
+            const x = nx1 * cw;
+            const y = ny1 * ch;
+            const w = (nx2 - nx1) * cw;
+            const h = (ny2 - ny1) * ch;
 
-            const box = document.createElement('div');
-            box.className = 'detection-box';
-            let colorClass = 'unknown';
-            if (det.class_name === 'F16' || det.class_name === 'HELICOPTER') colorClass = 'enemy';
-            else if (det.class_name === 'ALLY_PLANE') colorClass = 'friend';
+            // Renk belirleme
+            let color = '#FFFF00'; // unknown
+            let shadowColor = 'rgba(255,255,0,0.5)';
+            if (det.class_name === 'F16' || det.class_name === 'HELICOPTER') {
+                color = '#FF3B3B';
+                shadowColor = 'rgba(255,59,59,0.5)';
+            } else if (det.class_name === 'ALLY_PLANE') {
+                color = '#00FF00';
+                shadowColor = 'rgba(0,255,0,0.5)';
+            }
 
-            box.style.cssText = `
-                        position: absolute;
-                        left: ${left}%;
-                        top: ${top}%;
-                        width: ${width}%;
-                        height: ${height}%;
-                        border: 2px solid ${colorClass === 'enemy' ? '#FF3B3B' : (colorClass === 'friend' ? '#00FF00' : '#FFFF00')};
-                        box-shadow: 0 0 10px ${colorClass === 'enemy' ? 'rgba(255,59,59,0.5)' : 'rgba(255,255,0,0.5)'};
-                        display: flex;
-                        align-items: flex-start;
-                        justify-content: flex-start;
-                    `;
+            // Bounding box çiz
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.shadowColor = shadowColor;
+            ctx.shadowBlur = 10;
+            ctx.strokeRect(x, y, w, h);
+            ctx.shadowBlur = 0;
 
-            const label = document.createElement('span');
-            // Add tracking ID to label
-            const trackIdText = det.id >= 0 ? `ID:${det.id} ` : '';
-            label.textContent = `${trackIdText}${det.class_name} (${(det.confidence * 100).toFixed(0)}%)`;
-            label.style.cssText = `
-                        background: ${colorClass === 'enemy' ? '#FF3B3B' : (colorClass === 'friend' ? '#00FF00' : '#FFFF00')};
-                        color: black;
-                        font-size: 11px;
-                        font-weight: bold;
-                        padding: 2px 6px;
-                        margin-top: -18px;
-                        border-radius: 2px;
-                        white-space: nowrap;
-                    `;
+            // Label çiz
+            const trackIdText = det.id >= 0 ? 'ID:' + det.id + ' ' : '';
+            const labelText = trackIdText + det.class_name + ' (' + (det.confidence * 100).toFixed(0) + '%)';
 
-            box.appendChild(label);
-            overlayContainer.appendChild(box);
+            ctx.font = 'bold 11px Arial';
+            const textWidth = ctx.measureText(labelText).width;
+            const labelH = 16;
+            const labelX = x;
+            const labelY = y - labelH;
+
+            // Label arka plan
+            ctx.fillStyle = color;
+            ctx.fillRect(labelX, labelY, textWidth + 12, labelH);
+
+            // Label metin
+            ctx.fillStyle = '#000000';
+            ctx.fillText(labelText, labelX + 6, labelY + 12);
         });
     }
 
@@ -1644,29 +1666,6 @@ disarmSystem = function () {
 }
 
 /* ============================================
-   FULLSCREEN SCALING LOGIC
+   FULLSCREEN SCALING LOGIC (REMOVED)
+   CSS artık 100vw/100vh kullanıyor, JS scale gerekmez.
    ============================================ */
-function updateAppScale() {
-    const container = document.querySelector('.app-container');
-    if (!container) return;
-
-    const windowWidth = window.innerWidth;
-    const windowHeight = window.innerHeight;
-
-    // Arayüzün geliştirildiği temel çözünürlük oranı
-    const baseWidth = 1400;
-    const baseHeight = 900;
-
-    const scaleX = windowWidth / baseWidth;
-    const scaleY = windowHeight / baseHeight;
-
-    // Minimum scale oranını alarak aspect-ratio'nun bozulmasını önle
-    const scale = Math.min(scaleX, scaleY);
-
-    container.style.transform = `scale(${scale})`;
-}
-
-window.addEventListener('resize', updateAppScale);
-document.addEventListener('DOMContentLoaded', updateAppScale);
-// Hemen çalıştır
-updateAppScale();

@@ -26,11 +26,17 @@ class Config:
     YOLO_MODEL_PATH = "src/vision/best.pt"
     YOLO_CONF_THRESHOLD = 0.5  # Confidence threshold (0.0 - 1.0)
     YOLO_DEVICE = "auto"  # "auto", "cpu", "cuda", "mps"
+    YOLO_HALF_PRECISION = True  # FP16: CUDA GPU'da ~%30-50 hız artışı (CPU'da otomatik kapatılır)
     
     CAMERA_INDEX = 0  # Default camera index
-    CAMERA_WIDTH = 640
-    CAMERA_HEIGHT = 480
+    CAMERA_WIDTH = 1280
+    CAMERA_HEIGHT = 720
     CAMERA_FPS = 30
+    
+    # MJPEG Stream Server
+    MJPEG_HOST = '127.0.0.1'
+    MJPEG_PORT = 8765            # Yerel MJPEG sunucu portu
+    MJPEG_JPEG_QUALITY = 85      # JPEG kalitesi (0-100), 85 = yüksek kalite
     
     # ============================================
     # SYSTEM TIMING

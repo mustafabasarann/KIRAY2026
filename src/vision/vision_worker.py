@@ -1,21 +1,24 @@
+import cv2
 import numpy as np
-from PySide6.QtCore import QThread, Signal, QObject, Slot
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QThread, Signal
 from ..common.interfaces import IVisionProvider
 import time
+import torch
+
 
 class VisionWorker(QThread):
     # Signals to update the UI
-    frame_ready = Signal(QImage)
     detections_ready = Signal(list)
 
-    def __init__(self, vision_provider: IVisionProvider):
+    def __init__(self, vision_provider: IVisionProvider, mjpeg_server=None):
         super().__init__()
         self.vision_provider = vision_provider
+        self.mjpeg_server = mjpeg_server
         self._running = True
-        # Performans: tespiti her frame yapma. Video akıcı kalsın diye tespiti daha seyrek çalıştır.
-        # GPU varsa (MPS/CUDA) daha sık çalıştırabiliriz, CPU'da daha seyrek
-        self._detection_interval_ms = 300  # ~3 FPS detection (GPU varsa yeterli, CPU'da da makul)
+        # Performans: GPU varsa daha sık detection, CPU'da daha seyrek
+        has_gpu = torch.cuda.is_available() or (hasattr(torch.backends, 'mps') and torch.backends.mps.is_available())
+        self._detection_interval_ms = 100 if has_gpu else 300  # GPU: ~10 FPS, CPU: ~3 FPS
+        print(f"[VisionWorker] Detection interval: {self._detection_interval_ms}ms ({'GPU' if has_gpu else 'CPU'} modu)")
         self._last_detection_ts = 0.0
         # Frame skip: her N frame'de bir detection yap (video akıcılığı için)
         self._frame_counter = 0
@@ -23,32 +26,22 @@ class VisionWorker(QThread):
 
     def run(self):
         """Main loop for the vision thread."""
-        # Not: macOS'ta kamera izin penceresi background thread'den çıkınca OpenCV hata verebiliyor.
-        # Bu yüzden start_stream tercihen ana thread'de çağrılmalı. Yine de burada güvenli şekilde deneriz.
         try:
-            # MAIN THREAD already started the stream (with correct index).
-            # Do not restart it here, or it resets to default index (0).
-            # try:
-            #     self.vision_provider.start_stream()
-            # except Exception as e:
-            #     print(f"[VisionWorker] start_stream failed: {e}")
-
             while self._running:
                 try:
                     # Frame skip: her N frame'de bir detection yap
                     self._frame_counter += 1
                     should_process_detection = (self._frame_counter % (self._frame_skip + 1)) == 0
-                    
-                    # 1. Get the latest frame (her zaman oku ve emit et - video akıcılığı için)
+
+                    # 1. Get the latest frame
                     frame = self.vision_provider.get_latest_frame()
                     if frame is not None:
-                        h, w, ch = frame.shape
-                        bytes_per_line = ch * w
-                        qt_frame = QImage(frame.data, w, h, bytes_per_line, QImage.Format_RGB888)
-                        self.frame_ready.emit(qt_frame.copy())
+                        # MJPEG sunucusuna BGR frame gönder (RGB->BGR dönüşümü)
+                        if self.mjpeg_server is not None:
+                            frame_bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+                            self.mjpeg_server.update_frame(frame_bgr)
 
                     # 2. Get detections (throttled + frame skip)
-                    # Sadece belirli frame'lerde ve belirli interval'da detection yap
                     now = time.time()
                     if should_process_detection and (now - self._last_detection_ts) * 1000.0 >= self._detection_interval_ms:
                         detections = self.vision_provider.get_detections()
@@ -62,7 +55,7 @@ class VisionWorker(QThread):
                     traceback.print_exc()
 
                 # WINDOWS FIX: Balanced frame rate (25 FPS = 40ms)
-                self.msleep(40) # ~25 FPS - balanced: smoother than 20, safer than 30
+                self.msleep(40)  # ~25 FPS
 
         finally:
             print(f"[VisionWorker] Thread Exiting. Running Flag: {self._running}")
