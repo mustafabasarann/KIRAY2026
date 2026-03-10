@@ -104,6 +104,7 @@ function toggleArmState() {
 function applyArmDisplay() {
     const armBtn = document.getElementById('armToggleBtn');
     const armVal = document.getElementById('lblArmStatus');
+    const fireOverlayBtn = document.getElementById('camFireBtn');
     if (!armVal) return;
 
     if (isArmed) {
@@ -112,14 +113,17 @@ function applyArmDisplay() {
             armBtn.classList.add('armed');
             armBtn.querySelector('.cam-info-label').textContent = '🔓 EMNİYET';
         }
+        if (fireOverlayBtn) fireOverlayBtn.classList.add('armed-active');
     } else {
         armVal.textContent = 'EMNİYET';
         if (armBtn) {
             armBtn.classList.remove('armed');
             armBtn.querySelector('.cam-info-label').textContent = '🔒 EMNİYET';
         }
+        if (fireOverlayBtn) fireOverlayBtn.classList.remove('armed-active');
     }
 }
+
 
 
 

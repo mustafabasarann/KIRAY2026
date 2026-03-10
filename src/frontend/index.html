@@ -97,6 +97,7 @@
                         </div>
 
 
+
                         <!-- HUD Overlay -->
                         <div class="hud-overlay">
                             <div class="hud-panel">
@@ -148,11 +149,7 @@
                         <span class="cam-info-value" id="systemModeDisplay">MANUEL</span>
                     </div>
 
-                    <!-- ATES BUTONU -->
-                    <button class="cam-fire-btn" id="camFireBtn" onclick="fireWeaponWithBackend()" title="Ateş et">
-                        <span class="cam-info-label">🎯 ATEŞ</span>
-                        <span class="cam-info-value" id="lblFireStatus">EMNİYET</span>
-                    </button>
+                    <!-- ATES BUTONU (overlay'e taşındı) -->
 
                     <!-- EMNİYET TOGGLE -->
                     <button class="cam-info-box cam-arm-btn" id="armToggleBtn" onclick="toggleArmState()"
@@ -508,6 +505,12 @@
 
         <!-- Control Bar -->
 
+        <!-- ATEŞ BUTONU - Ekranın Sağ Altı (Fixed) -->
+        <button class="fire-overlay-btn" id="camFireBtn" onclick="fireWeaponWithBackend()" title="Ateş et">
+            <span class="fire-overlay-icon">🎯</span>
+            <span class="fire-overlay-label">ATEŞ</span>
+            <span class="fire-overlay-status" id="lblFireStatus">EMNİYET</span>
+        </button>
     </div>
 
     <!-- External JavaScript -->
