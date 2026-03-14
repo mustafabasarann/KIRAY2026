@@ -142,6 +142,9 @@ class CameraVisionProvider(IVisionProvider):
                 print(f"Hata: Kamera kaynağı {source} açılamadı")
                 self.cap = None
             else:
+                # Yeni AR0234 için Sıkıştırılmamış YUY2 (YUYV) Formatını Zorla
+                self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'YUYV'))
+
                 # Kamera çözünürlüğünü Config'den ayarla
                 self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, Config.CAMERA_WIDTH)
                 self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, Config.CAMERA_HEIGHT)

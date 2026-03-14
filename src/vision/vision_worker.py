@@ -4,6 +4,7 @@ from PySide6.QtCore import QThread, Signal
 from ..common.interfaces import IVisionProvider
 import time
 import torch
+from ..config import Config
 
 
 class VisionWorker(QThread):
@@ -15,14 +16,13 @@ class VisionWorker(QThread):
         self.vision_provider = vision_provider
         self.mjpeg_server = mjpeg_server
         self._running = True
-        # Performans: GPU varsa daha sık detection, CPU'da daha seyrek
-        has_gpu = torch.cuda.is_available() or (hasattr(torch.backends, 'mps') and torch.backends.mps.is_available())
-        self._detection_interval_ms = 100 if has_gpu else 300  # GPU: ~10 FPS, CPU: ~3 FPS
-        print(f"[VisionWorker] Detection interval: {self._detection_interval_ms}ms ({'GPU' if has_gpu else 'CPU'} modu)")
+        # Performans: Tespiti dinamik Config üzerinden yap
+        self._detection_interval_ms = Config.VISION_THROTTLE_MS
+        print(f"[VisionWorker] Detection interval: {self._detection_interval_ms}ms (Config tabanlı)")
         self._last_detection_ts = 0.0
-        # Frame skip: her N frame'de bir detection yap (video akıcılığı için)
+        # Frame skip isteğe veya donanıma göre azaltılabilir (Yeni kamera testlerinden sonra 0 yapılabilir)
         self._frame_counter = 0
-        self._frame_skip = 0  # Her 3 frame'de bir detection yap (0=her frame, 2=her 3 frame)
+        self._frame_skip = 0  
 
     def run(self):
         """Main loop for the vision thread."""
@@ -54,8 +54,8 @@ class VisionWorker(QThread):
                     import traceback
                     traceback.print_exc()
 
-                # WINDOWS FIX: Balanced frame rate (25 FPS = 40ms)
-                self.msleep(40)  # ~25 FPS
+                # Dinamik Bekleme: Kameranın okuma karesine (fps) uygun şekilde frenler
+                self.msleep(Config.VISION_THROTTLE_MS)
 
         finally:
             print(f"[VisionWorker] Thread Exiting. Running Flag: {self._running}")
