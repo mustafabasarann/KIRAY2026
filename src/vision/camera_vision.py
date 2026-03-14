@@ -24,12 +24,10 @@ class CameraVisionProvider(IVisionProvider):
         
         # YOLO class_id -> TargetType mapping
         self._class_id_to_target = {
-            0: TargetType.F16,
             1: TargetType.HELICOPTER,
             2: TargetType.ROCKET,
-            3: TargetType.UAV,
-            4: TargetType.MINI_UAV,
-            5: TargetType.ALLY_PLANE,
+            3: TargetType.MINI_UAV,
+            4: TargetType.F16,
         }
 
         self.current_mode = "IDLE"
@@ -45,38 +43,47 @@ class CameraVisionProvider(IVisionProvider):
         
         # --- MODEL YÜKLEME ---
         try:
-            # Dosya yolunu dinamik olarak buluyoruz (src/vision/best.pt)
+            # Dosya yollarını dinamik olarak tanımlıyoruz
             current_dir = os.path.dirname(os.path.abspath(__file__))
-            model_path = os.path.join(current_dir, 'best.pt')
+            model_path_engine = os.path.join(current_dir, 'best.engine')
+            model_path_pt = os.path.join(current_dir, 'best.pt')
             
-            if not os.path.exists(model_path):
-                print(f"UYARI: Model dosyası bulunamadı: {model_path}")
-                print("Model olmadan çalışıyor (tespit yapılamayacak)")
-                self.model = None
+            # --- ADIM 1: ÖNCELİKLİ OLARAK ENGINE (TensorRT) KONTROLÜ ---
+            if os.path.exists(model_path_engine):
+                print(f"🚀 [HIZ MODU] TensorRT Modeli yükleniyor: {model_path_engine}")
+                # Engine dosyaları için 'task' belirtmek en sağlıklısıdır
+                self.model = YOLO(model_path_engine, task="detect")
+                is_engine = True
+            elif os.path.exists(model_path_pt):
+                print(f"⚠️  Engine bulunamadı, Standart PT yükleniyor: {model_path_pt}")
+                self.model = YOLO(model_path_pt)
+                is_engine = False
             else:
-                print(f"Model yükleniyor: {model_path}")
-                self.model = YOLO(model_path)
-                
-                # --- PERFORMANS AYARI 1: GPU KULLANIMI (Mac için MPS) ---
-                try:
-                    if torch.backends.mps.is_available():
-                        # Apple Silicon (M1/M2/M3) GPU desteği
-                        self.model.to('mps')
-                        self._device = 'mps'
-                        print("✅ Model Apple Metal (GPU) üzerinde çalışıyor - ÇOK HIZLI!")
-                    elif torch.cuda.is_available():
-                        # NVIDIA GPU desteği
-                        self.model.to('cuda')
-                        self._device = 'cuda'
-                        print("✅ Model NVIDIA GPU üzerinde çalışıyor - HIZLI!")
-                    else:
-                        self._device = 'cpu'
-                        print("⚠️  Model CPU üzerinde çalışıyor (Yavaş olabilir)")
-                except Exception as gpu_error:
-                    print(f"⚠️  GPU ayarı hatası, CPU kullanılıyor: {gpu_error}")
+                print(f"❌ HATA: Hiçbir model dosyası bulunamadı!")
+                self.model = None
+                return
+
+            # --- ADIM 2: CİHAZ (GPU) AYARI ---
+            try:
+                if torch.cuda.is_available():
+                    # NVIDIA GPU desteği
+                    self._device = 'cuda'
+                    self.model.to('cuda')
+                    print("✅ Model NVIDIA GPU (CUDA) üzerinde aktif!")
+                elif torch.backends.mps.is_available():
+                    # Apple Silicon desteği (Gerekirse durabilir)
+                    self._device = 'mps'
+                    self.model.to('mps')
+                    print("✅ Model Apple Metal (MPS) üzerinde aktif!")
+                else:
                     self._device = 'cpu'
-                
-                print("Model başarıyla yüklendi.")
+                    print("⚠️  Model CPU üzerinde çalışıyor (Performans düşük olabilir)")
+            except Exception as gpu_error:
+                print(f"⚠️  GPU ayarı hatası: {gpu_error}")
+                self._device = 'cpu'
+
+            print("Model kurulumu başarıyla tamamlandı.")
+            
         except Exception as e:
             print(f"MODEL YÜKLEME HATASI: {e}")
             self.model = None
@@ -149,6 +156,8 @@ class CameraVisionProvider(IVisionProvider):
                 self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, Config.CAMERA_WIDTH)
                 self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, Config.CAMERA_HEIGHT)
                 self.cap.set(cv2.CAP_PROP_FPS, Config.CAMERA_FPS)
+                # KRİTİK: Kameranın eski kareleri biriktirmesini engeller (Step 3)
+                self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 actual_w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
                 actual_h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
                 print(f"Kamera başlatıldı: kaynak {source}, çözünürlük {actual_w}x{actual_h}")
@@ -185,32 +194,30 @@ class CameraVisionProvider(IVisionProvider):
         
         try:
             # YOLO tahmini / tracking
-            # track() kullanırsak box.id gelir (ByteTrack). persist=True ile ID'ler frameler arasında korunur.
-            # --- PERFORMANS AYARI 2 & 3: Boyut ve Hafif Tracker ---
-            # imgsz=640: YOLOv8'in optimal çözünürlüğü (hız ve doğruluk dengesi)
-            # tracker="bytetrack.yaml": Daha hafif ve hızlı takip algoritması
-            # persist=True: Tracking modunun (ID atama) çalışması için şarttır
-            # device: Otomatik tespit edilen cihaz (MPS/CUDA/CPU)
+            # imgsz=640: .engine modeli bu boyutta üretildiği için sabitlendi.
+            # device="cuda": İşlemi doğrudan ekran kartına kilitler.
+            # half=True: 16-bit hassasiyetle hızı yaklaşık 2 katına çıkarır.
             
             if self._use_tracker:
+                # --- TAKİP (TRACKING) MODU ---
                 results = self.model.track(
                     self.last_frame,
                     verbose=False,
-                    persist=True,  # Tracking için şart - ID'ler frameler arasında korunur
-                    tracker="bytetrack.yaml",  # Hafif ve hızlı tracker
-                    imgsz=self._imgsz,  # 640x640 (YOLOv8 optimal)
-                    device=self._device,  # Otomatik tespit edilen cihaz
-
-                    half=False,  # FP16 (MPS'de bazen sorun çıkarabilir, gerekirse True yap)
+                    persist=True,               # ID'lerin korunması için şart
+                    tracker="bytetrack.yaml",    # En hızlı takip algoritması
+                    imgsz=640,
+                    device="cuda",
+                    half=True,                  # GPU hızlandırması aktif
                     conf=Config.YOLO_CONF_THRESHOLD,
                 )
             else:
+                # --- STANDART TESPİT MODU ---
                 results = self.model(
                     self.last_frame, 
                     verbose=False, 
-                    imgsz=self._imgsz,
-                    device=self._device,
-                    half=False,
+                    imgsz=640,
+                    device="cuda",
+                    half=True,                  # GPU hızlandırması aktif
                     conf=Config.YOLO_CONF_THRESHOLD,
                 )
             
