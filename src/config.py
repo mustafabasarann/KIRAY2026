@@ -29,9 +29,9 @@ class Config:
     YOLO_HALF_PRECISION = True  # FP16: CUDA GPU'da ~%30-50 hız artışı (CPU'da otomatik kapatılır)
     
     CAMERA_INDEX = 0  # Default camera index
-    CAMERA_WIDTH = 1280
-    CAMERA_HEIGHT = 720
-    CAMERA_FPS = 30
+    CAMERA_WIDTH = 960
+    CAMERA_HEIGHT = 600
+    CAMERA_FPS = 80
     
     # MJPEG Stream Server
     MJPEG_HOST = '127.0.0.1'
@@ -42,7 +42,7 @@ class Config:
     # SYSTEM TIMING
     # ============================================
     TELEMETRY_UPDATE_RATE_MS = 100  # Update telemetry every 100ms (10Hz)
-    VISION_THROTTLE_MS = 33  # ~30 FPS for vision processing
+    VISION_THROTTLE_MS = 12  # ~80 FPS for vision processing
     
     # ============================================
     # TRACKING STRATEGY (ASAMA 2)

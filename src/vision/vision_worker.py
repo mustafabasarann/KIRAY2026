@@ -4,6 +4,7 @@ from PySide6.QtCore import QThread, Signal
 from ..common.interfaces import IVisionProvider
 import time
 import torch
+from ..config import Config
 
 
 class VisionWorker(QThread):
@@ -21,9 +22,9 @@ class VisionWorker(QThread):
         self._detection_interval_ms = 1 if has_gpu else 200
         print(f"[VisionWorker] 🚀 Yarışma Modu: {self._detection_interval_ms}ms aralık.")
         self._last_detection_ts = 0.0
-        # Frame skip: her N frame'de bir detection yap (video akıcılığı için)
+        # Frame skip isteğe veya donanıma göre azaltılabilir (Yeni kamera testlerinden sonra 0 yapılabilir)
         self._frame_counter = 0
-        self._frame_skip = 0  # Her 3 frame'de bir detection yap (0=her frame, 2=her 3 frame)
+        self._frame_skip = 0  
 
     def run(self):
         """Main loop for the vision thread."""
