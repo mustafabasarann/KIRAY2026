@@ -1414,8 +1414,14 @@ window.updateTelemetry = function (az, el, dist) {
 
 
 // Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
+let clearCanvasTimeout; // Temizleme sayacı
+
+// Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
 window.updateDetections = function (detections) {
-    // 1. Draw Overlays with Canvas 2D API (donanım hızlandırmalı)
+    // 1. Yeni veri geldi, sayacı durdur!
+    clearTimeout(clearCanvasTimeout);
+
+    // 2. Çizim İşlemleri (Orijinal Kod)
     let canvas = document.getElementById('detectionCanvas');
     if (!canvas) {
         const cameraFeed = document.querySelector('.camera-feed');
@@ -1428,11 +1434,11 @@ window.updateDetections = function (detections) {
     }
 
     if (canvas) {
-        // Canvas boyutunu container'a eşitle (HiDPI desteği ile)
         const rect = canvas.getBoundingClientRect();
         const dpr = window.devicePixelRatio || 1;
         const targetW = Math.round(rect.width * dpr);
         const targetH = Math.round(rect.height * dpr);
+        
         if (canvas.width !== targetW || canvas.height !== targetH) {
             canvas.width = targetW;
             canvas.height = targetH;
@@ -1440,68 +1446,68 @@ window.updateDetections = function (detections) {
 
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        
+        // Ekranı her halükarda temizle
         ctx.clearRect(0, 0, rect.width, rect.height);
 
-        const cw = rect.width;
-        const ch = rect.height;
+        // Sadece liste doluysa çizime başla
+        if (detections && detections.length > 0) {
+            const cw = rect.width;
+            const ch = rect.height;
 
-        detections.forEach(det => {
-            const [nx1, ny1, nx2, ny2] = det.bbox;
+            detections.forEach(det => {
+                const [nx1, ny1, nx2, ny2] = det.bbox;
 
-            const x = nx1 * cw;
-            const y = ny1 * ch;
-            const w = (nx2 - nx1) * cw;
-            const h = (ny2 - ny1) * ch;
+                const x = nx1 * cw;
+                const y = ny1 * ch;
+                const w = (nx2 - nx1) * cw;
+                const h = (ny2 - ny1) * ch;
 
-            // Renk belirleme
-            let color = '#FFFF00'; // unknown
-            let shadowColor = 'rgba(255,255,0,0.5)';
-            if (det.class_name === 'F16' || det.class_name === 'HELICOPTER') {
-                color = '#FF3B3B';
-                shadowColor = 'rgba(255,59,59,0.5)';
-            } else if (det.class_name === 'ALLY_PLANE') {
-                color = '#00FF00';
-                shadowColor = 'rgba(0,255,0,0.5)';
-            }
+                let color = '#FFFF00'; 
+                let shadowColor = 'rgba(255,255,0,0.5)';
+                if (det.class_name === 'F16' || det.class_name === 'HELICOPTER') {
+                    color = '#FF3B3B';
+                    shadowColor = 'rgba(255,59,59,0.5)';
+                } else if (det.class_name === 'ALLY_PLANE') {
+                    color = '#00FF00';
+                    shadowColor = 'rgba(0,255,0,0.5)';
+                }
 
-            // Bounding box çiz
-            ctx.strokeStyle = color;
-            ctx.lineWidth = 2;
-            ctx.shadowColor = shadowColor;
-            ctx.shadowBlur = 10;
-            ctx.strokeRect(x, y, w, h);
-            ctx.shadowBlur = 0;
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.shadowColor = shadowColor;
+                ctx.shadowBlur = 10;
+                ctx.strokeRect(x, y, w, h);
+                ctx.shadowBlur = 0;
 
-            // Label çiz
-            const trackIdText = det.id >= 0 ? 'ID:' + det.id + ' ' : '';
-            const labelText = trackIdText + det.class_name + ' (' + (det.confidence * 100).toFixed(0) + '%)';
+                const trackIdText = det.id >= 0 ? 'ID:' + det.id + ' ' : '';
+                const labelText = trackIdText + det.class_name + ' (' + (det.confidence * 100).toFixed(0) + '%)';
 
-            ctx.font = 'bold 11px Arial';
-            const textWidth = ctx.measureText(labelText).width;
-            const labelH = 16;
-            const labelX = x;
-            const labelY = y - labelH;
+                ctx.font = 'bold 11px Arial';
+                const textWidth = ctx.measureText(labelText).width;
+                const labelH = 16;
+                const labelX = x;
+                const labelY = y - labelH;
 
-            // Label arka plan
-            ctx.fillStyle = color;
-            ctx.fillRect(labelX, labelY, textWidth + 12, labelH);
+                ctx.fillStyle = color;
+                ctx.fillRect(labelX, labelY, textWidth + 12, labelH);
 
-            // Label metin
-            ctx.fillStyle = '#000000';
-            ctx.fillText(labelText, labelX + 6, labelY + 12);
-        });
+                ctx.fillStyle = '#000000';
+                ctx.fillText(labelText, labelX + 6, labelY + 12);
+            });
+        }
     }
 
-    // 2. Update Side Panel List
+    // 3. Yan Paneli Güncelleme (Orijinal Kod)
     const targetListContent = document.querySelector('.target-list-content');
     if (targetListContent) {
         targetListContent.innerHTML = '';
-
-        // Update badge count
+        const currentCount = (detections && detections.length) ? detections.length : 0;
+        
         const badge = document.getElementById('targetCountBadge');
-        if (badge) badge.textContent = detections.length;
+        if (badge) badge.textContent = currentCount;
 
-        if (detections.length === 0) {
+        if (currentCount === 0) {
             targetListContent.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
         } else {
             detections.forEach(det => {
@@ -1510,9 +1516,8 @@ window.updateDetections = function (detections) {
                 let isFriend = (det.class_name === 'ALLY_PLANE');
 
                 card.className = `target-card ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}`;
-                card.onclick = function () { selectTargetWithBackend(det.id || 0); }; // Assuming ID logic
+                card.onclick = function () { selectTargetWithBackend(det.id || 0); }; 
 
-                // Icon mapping
                 let icon = '❓';
                 if (det.class_name === 'F16') icon = '✈️';
                 else if (det.class_name === 'HELICOPTER') icon = '🚁';
@@ -1542,6 +1547,23 @@ window.updateDetections = function (detections) {
             });
         }
     }
+
+    // 4. ZAMANLAYICI (TIMEOUT): Eğer 500ms yeni veri gelmezse ekranı zorla temizle!
+    clearCanvasTimeout = setTimeout(() => {
+        let currentCanvas = document.getElementById('detectionCanvas');
+        if (currentCanvas) {
+            const ctx = currentCanvas.getContext('2d');
+            ctx.clearRect(0, 0, currentCanvas.width, currentCanvas.height);
+        }
+        
+        const sidePanel = document.querySelector('.target-list-content');
+        if (sidePanel) {
+            sidePanel.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
+        }
+        const badgeElement = document.getElementById('targetCountBadge');
+        if (badgeElement) badgeElement.textContent = '0';
+        
+    }, 150); 
 };
 
 // ============================================

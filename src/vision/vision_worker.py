@@ -16,9 +16,10 @@ class VisionWorker(QThread):
         self.mjpeg_server = mjpeg_server
         self._running = True
         # Performans: GPU varsa daha sık detection, CPU'da daha seyrek
-        has_gpu = torch.cuda.is_available() or (hasattr(torch.backends, 'mps') and torch.backends.mps.is_available())
-        self._detection_interval_ms = 100 if has_gpu else 300  # GPU: ~10 FPS, CPU: ~3 FPS
-        print(f"[VisionWorker] Detection interval: {self._detection_interval_ms}ms ({'GPU' if has_gpu else 'CPU'} modu)")
+        has_gpu = torch.cuda.is_available()
+        # GPU (RTX 3050) varken beklemeyi 1ms'ye indiriyoruz (Sınır kalktı)
+        self._detection_interval_ms = 1 if has_gpu else 200
+        print(f"[VisionWorker] 🚀 Yarışma Modu: {self._detection_interval_ms}ms aralık.")
         self._last_detection_ts = 0.0
         # Frame skip: her N frame'de bir detection yap (video akıcılığı için)
         self._frame_counter = 0
@@ -38,8 +39,14 @@ class VisionWorker(QThread):
                     if frame is not None:
                         # MJPEG sunucusuna BGR frame gönder (RGB->BGR dönüşümü)
                         if self.mjpeg_server is not None:
-                            frame_bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
-                            self.mjpeg_server.update_frame(frame_bgr)
+                            # Önce küçült (Büyük veriyi işlemesi daha kolaydır)
+                            # INTER_NEAREST: En hızlı küçültme yöntemidir, CPU'yu yormaz.
+                            view_frame_rgb = cv2.resize(frame, (640, 400), interpolation=cv2.INTER_NEAREST)
+                            
+                            # Sonra sadece bu küçük resmi BGR'ye çevir (10 kat daha az iş)
+                            view_frame_bgr = cv2.cvtColor(view_frame_rgb, cv2.COLOR_RGB2BGR)
+                            
+                            self.mjpeg_server.update_frame(view_frame_bgr)
 
                     # 2. Get detections (throttled + frame skip)
                     now = time.time()
@@ -55,7 +62,7 @@ class VisionWorker(QThread):
                     traceback.print_exc()
 
                 # WINDOWS FIX: Balanced frame rate (25 FPS = 40ms)
-                self.msleep(40)  # ~25 FPS
+                self.msleep(1)  # ~25 FPS
 
         finally:
             print(f"[VisionWorker] Thread Exiting. Running Flag: {self._running}")
