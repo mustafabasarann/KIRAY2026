@@ -1,10 +1,12 @@
 import cv2
 import numpy as np
 import os
+import platform
 import time
 from typing import List, Optional
 from ultralytics import YOLO  # YOLO kütüphanesini ekledik
 import torch  # GPU kontrolü için
+import supervision as sv  # Stabil tracking için
 
 # Bu importların projenizdeki yerleri doğru kabul edilmiştir
 from ..common.interfaces import IVisionProvider
@@ -32,9 +34,14 @@ class CameraVisionProvider(IVisionProvider):
 
         self.current_mode = "IDLE"
         self.last_frame = None # Son okunan kareyi saklamak için
-        # Tracking ayarları
-        # Ultralytics track() ile ByteTrack kullanacağız; bu sayede aynı hedefe stabil ID verilir.
+        # Tracking ayarları - Supervision ByteTrack
         self._use_tracker = True
+        self._sv_tracker = sv.ByteTrack(
+            track_activation_threshold=0.25,   # Düşük conf hedefleri de takip et
+            lost_track_buffer=30,              # 30 frame kayıp toleransı (~1 sn)
+            minimum_matching_threshold=0.8,    # IOU eşleşme hassasiyeti
+            frame_rate=30,                     # FPS
+        )
         # Performans: YOLOv8 için optimal çözünürlük (640x640)
         self._imgsz = 640  # YOLOv8'in en iyi çalıştığı boyut
         
@@ -48,14 +55,16 @@ class CameraVisionProvider(IVisionProvider):
             model_path_engine = os.path.join(current_dir, 'best.engine')
             model_path_pt = os.path.join(current_dir, 'best.pt')
             
-            # --- ADIM 1: ÖNCELİKLİ OLARAK ENGINE (TensorRT) KONTROLÜ ---
-            if os.path.exists(model_path_engine):
+            # Platform kontrolü: TensorRT sadece NVIDIA GPU (CUDA) olan sistemlerde çalışır
+            is_cuda_available = torch.cuda.is_available()
+            
+            # --- ADIM 1: MODEL SEÇİMİ ---
+            if is_cuda_available and os.path.exists(model_path_engine):
                 print(f"🚀 [HIZ MODU] TensorRT Modeli yükleniyor: {model_path_engine}")
-                # Engine dosyaları için 'task' belirtmek en sağlıklısıdır
                 self.model = YOLO(model_path_engine, task="detect")
                 is_engine = True
             elif os.path.exists(model_path_pt):
-                print(f"⚠️  Engine bulunamadı, Standart PT yükleniyor: {model_path_pt}")
+                print(f"📦 Standart PT Modeli yükleniyor: {model_path_pt}")
                 self.model = YOLO(model_path_pt)
                 is_engine = False
             else:
@@ -65,22 +74,29 @@ class CameraVisionProvider(IVisionProvider):
 
             # --- ADIM 2: CİHAZ (GPU) AYARI ---
             try:
-                if torch.cuda.is_available():
-                    # NVIDIA GPU desteği
+                if is_cuda_available:
                     self._device = 'cuda'
                     self.model.to('cuda')
                     print("✅ Model NVIDIA GPU (CUDA) üzerinde aktif!")
-                elif torch.backends.mps.is_available():
-                    # Apple Silicon desteği (Gerekirse durabilir)
+                elif torch.backends.mps.is_available() and not is_engine:
                     self._device = 'mps'
-                    self.model.to('mps')
-                    print("✅ Model Apple Metal (MPS) üzerinde aktif!")
+                    # MPS için model.to() yerine predict/track sırasında device parametresi kullanılır
+                    print("✅ Model Apple Metal (MPS) üzerinde çalışacak!")
                 else:
                     self._device = 'cpu'
                     print("⚠️  Model CPU üzerinde çalışıyor (Performans düşük olabilir)")
             except Exception as gpu_error:
                 print(f"⚠️  GPU ayarı hatası: {gpu_error}")
                 self._device = 'cpu'
+
+            # --- ADIM 3: MODEL WARMUP (MPS derleme gecikmesini önler) ---
+            try:
+                print(f"🔥 Model warmup başlatılıyor ({self._device})...")
+                dummy_frame = np.zeros((640, 640, 3), dtype=np.uint8)
+                self.model(dummy_frame, verbose=False, imgsz=640, device=self._device)
+                print("✅ Model warmup tamamlandı!")
+            except Exception as warmup_error:
+                print(f"⚠️  Warmup hatası (sorun değil): {warmup_error}")
 
             print("Model kurulumu başarıyla tamamlandı.")
             
@@ -185,7 +201,7 @@ class CameraVisionProvider(IVisionProvider):
 
     def get_detections(self) -> List[Detection]:
         """
-        Son alınan kare üzerinde YOLOv8 ile tespit yapar.
+        Son alınan kare üzerinde YOLO ile tespit + supervision ByteTrack ile takip yapar.
         """
         if self.model is None or self.last_frame is None:
             return []
@@ -193,64 +209,44 @@ class CameraVisionProvider(IVisionProvider):
         detections_list = []
         
         try:
-            # YOLO tahmini / tracking
-            # imgsz=640: .engine modeli bu boyutta üretildiği için sabitlendi.
-            # device="cuda": İşlemi doğrudan ekran kartına kilitler.
-            # half=True: 16-bit hassasiyetle hızı yaklaşık 2 katına çıkarır.
+            # YOLO tahmini (sadece predict - tracking supervision tarafından yapılır)
+            use_half = (self._device == 'cuda')
             
-            if self._use_tracker:
-                # --- TAKİP (TRACKING) MODU ---
-                results = self.model.track(
-                    self.last_frame,
-                    verbose=False,
-                    persist=True,               # ID'lerin korunması için şart
-                    tracker="bytetrack.yaml",    # En hızlı takip algoritması
-                    imgsz=640,
-                    device="cuda",
-                    half=True,                  # GPU hızlandırması aktif
-                    conf=Config.YOLO_CONF_THRESHOLD,
-                )
-            else:
-                # --- STANDART TESPİT MODU ---
-                results = self.model(
-                    self.last_frame, 
-                    verbose=False, 
-                    imgsz=640,
-                    device="cuda",
-                    half=True,                  # GPU hızlandırması aktif
-                    conf=Config.YOLO_CONF_THRESHOLD,
-                )
-            
+            results = self.model(
+                self.last_frame, 
+                verbose=False, 
+                imgsz=640,
+                device=self._device,
+                half=use_half,
+                conf=Config.YOLO_CONF_THRESHOLD,
+            )
 
-            # Debug: Kaç nesne bulundu?
-            if len(results) > 0 and len(results[0].boxes) > 0:
-                 print(f"[Vision DEBUG] Raw Detections Found: {len(results[0].boxes)}")
-                 for i, box in enumerate(results[0].boxes):
-                     # Extract tracking ID for debug output
-                     track_id = -1
-                     try:
-                         if getattr(box, "id", None) is not None:
-                             track_id = int(box.id[0]) if hasattr(box.id, "__len__") else int(box.id)
-                     except Exception:
-                         track_id = -1
-                     
-                     print(f"  - Box {i}: Conf={float(box.conf[0]):.4f}, Cls={int(box.cls[0])}, TrackID={track_id}")
-            else:
-                 # Çok sık spam yapmaması için her 30 framede bir basabiliriz veya şimdilik her frame basalım debug için
-                 # print("[Vision DEBUG] No detections.")
-                 pass
-
-            #    print(f"[Vision] Tespit Sayısı: {len(results[0].boxes)}")
-            
-            for result in results:
-                for box in result.boxes:
-                    # Koordinatları al (x1, y1, x2, y2)
-                    x1, y1, x2, y2 = box.xyxy[0].tolist()
-                    x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
-                    
-                    # Güven skoru ve sınıf ID'si
-                    conf = float(box.conf[0])
-                    cls_id = int(box.cls[0])
+            # --- SUPERVISION TRACKING ---
+            if self._use_tracker and len(results) > 0:
+                # YOLO sonuçlarını supervision formatına dönüştür
+                sv_detections = sv.Detections.from_ultralytics(results[0])
+                
+                # ByteTrack ile takip et (stabil ID'ler)
+                sv_detections = self._sv_tracker.update_with_detections(sv_detections)
+                
+                # Debug: Kaç nesne takip ediliyor?
+                if len(sv_detections) > 0:
+                    print(f"[Vision DEBUG] Tracked Detections: {len(sv_detections)}")
+                    for i in range(len(sv_detections)):
+                        tracker_id = sv_detections.tracker_id[i] if sv_detections.tracker_id is not None else -1
+                        conf_val = sv_detections.confidence[i] if sv_detections.confidence is not None else 0.0
+                        cls_val = sv_detections.class_id[i] if sv_detections.class_id is not None else -1
+                        print(f"  - Det {i}: Conf={conf_val:.4f}, Cls={cls_val}, TrackID={tracker_id}")
+                
+                # Frame boyutlarını al
+                height, width = self.last_frame.shape[:2]
+                
+                # Supervision detection'lardan proje Detection nesnelerine dönüştür
+                for i in range(len(sv_detections)):
+                    x1, y1, x2, y2 = sv_detections.xyxy[i].astype(int)
+                    conf = float(sv_detections.confidence[i]) if sv_detections.confidence is not None else 0.0
+                    cls_id = int(sv_detections.class_id[i]) if sv_detections.class_id is not None else -1
+                    tracker_id = int(sv_detections.tracker_id[i]) if sv_detections.tracker_id is not None else -1
                     
                     # Class ID'den TargetType'a çevir
                     class_name = self._class_id_to_target.get(cls_id, TargetType.UNKNOWN)
@@ -259,30 +255,41 @@ class CameraVisionProvider(IVisionProvider):
                     cx = int((x1 + x2) / 2)
                     cy = int((y1 + y2) / 2)
                     
-                    # Tracking ID: ByteTrack varsa box.id gelir, yoksa -1 (veya None) olabilir
-                    tracking_id = -1
-                    try:
-                        if getattr(box, "id", None) is not None:
-                            # Ultralytics bazen tensor döndürür
-                            tracking_id = int(box.id[0]) if hasattr(box.id, "__len__") else int(box.id)
-                    except Exception:
-                        tracking_id = -1
-                    
-                    # Frame boyutlarını al
-                    height, width = self.last_frame.shape[:2]
-
-                    # Detection nesnesi oluştur (doğru format)
                     det = Detection(
-                        id=tracking_id,
+                        id=tracker_id,
                         class_name=class_name,
                         confidence=conf,
-                        bbox=(x1, y1, x2, y2),
+                        bbox=(int(x1), int(y1), int(x2), int(y2)),
                         center=(cx, cy),
                         timestamp=time.time(),
                         frame_size=(width, height),
                         distance=None  # Lidar'dan gelecek
                     )
                     detections_list.append(det)
+            else:
+                # Tracking kapalıysa sadece raw detection döndür
+                for result in results:
+                    for box in result.boxes:
+                        x1, y1, x2, y2 = box.xyxy[0].tolist()
+                        x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
+                        conf = float(box.conf[0])
+                        cls_id = int(box.cls[0])
+                        class_name = self._class_id_to_target.get(cls_id, TargetType.UNKNOWN)
+                        cx = int((x1 + x2) / 2)
+                        cy = int((y1 + y2) / 2)
+                        height, width = self.last_frame.shape[:2]
+                        
+                        det = Detection(
+                            id=-1,
+                            class_name=class_name,
+                            confidence=conf,
+                            bbox=(x1, y1, x2, y2),
+                            center=(cx, cy),
+                            timestamp=time.time(),
+                            frame_size=(width, height),
+                            distance=None
+                        )
+                        detections_list.append(det)
                     
         except Exception as e:
             print(f"Tespit Hatası: {e}")
