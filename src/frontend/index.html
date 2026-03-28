@@ -131,6 +131,19 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Atışa Yasak Bölge Uyarı Overlay'i -->
+                        <div class="fire-restricted-overlay" id="fireRestrictedOverlay">
+                            <div class="fire-restricted-border"></div>
+                            <div class="fire-restricted-banner">
+                                <span class="fire-restricted-icon">⛔</span>
+                                <div class="fire-restricted-text">
+                                    <span class="fire-restricted-title">ATIŞA YASAK BÖLGE</span>
+                                    <span class="fire-restricted-detail" id="fireRestrictedDetail">Az: 0° | El: 0°</span>
+                                </div>
+                                <span class="fire-restricted-icon">⛔</span>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -376,52 +389,52 @@
                                         <span>Max (m)</span>
                                     </div>
 
-                                    <div class="target-rule-row" data-target="F16">
-                                        <span class="target-name">F16</span>
-                                        <input type="checkbox" class="target-checkbox" id="chkF16" checked
+                                    <div class="target-rule-row" data-target="BALON">
+                                        <span class="target-name">BALON</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkBalon" checked
                                             onchange="validateCheckboxSelection()">
-                                        <input type="number" class="rule-input" id="minF16" value="10" min="0"
+                                        <input type="number" class="rule-input" id="minBalon" value="0" min="0"
                                             max="100">
-                                        <input type="number" class="rule-input" id="maxF16" value="15" min="0"
+                                        <input type="number" class="rule-input" id="maxBalon" value="15" min="0"
                                             max="100">
                                     </div>
 
-                                    <div class="target-rule-row" data-target="HELICOPTER">
-                                        <span class="target-name">HELICOPTER</span>
-                                        <input type="checkbox" class="target-checkbox" id="chkHelicopter" checked
+                                    <div class="target-rule-row" data-target="BALISTIK">
+                                        <span class="target-name">BALISTIK</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkBalistik" checked
                                             onchange="validateCheckboxSelection()">
-                                        <input type="number" class="rule-input" id="minHelicopter" value="5" min="0"
+                                        <input type="number" class="rule-input" id="minBalistik" value="5" min="0"
                                             max="100">
-                                        <input type="number" class="rule-input" id="maxHelicopter" value="15" min="0"
+                                        <input type="number" class="rule-input" id="maxBalistik" value="15" min="0"
                                             max="100">
                                     </div>
 
-                                    <div class="target-rule-row" data-target="ROCKET">
-                                        <span class="target-name">ROCKET</span>
-                                        <input type="checkbox" class="target-checkbox" id="chkRocket" checked
+                                    <div class="target-rule-row" data-target="HELIKOPTER">
+                                        <span class="target-name">HELIKOPTER</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkHelikopter" checked
                                             onchange="validateCheckboxSelection()">
-                                        <input type="number" class="rule-input" id="minRocket" value="5" min="0"
+                                        <input type="number" class="rule-input" id="minHelikopter" value="5" min="0"
                                             max="100">
-                                        <input type="number" class="rule-input" id="maxRocket" value="15" min="0"
+                                        <input type="number" class="rule-input" id="maxHelikopter" value="15" min="0"
                                             max="100">
                                     </div>
 
-                                    <div class="target-rule-row" data-target="UAV">
-                                        <span class="target-name">UAV</span>
-                                        <input type="checkbox" class="target-checkbox" id="chkUAV" checked
+                                    <div class="target-rule-row" data-target="SAVAS_UCAGI">
+                                        <span class="target-name">SAVAS_UCAGI</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkSavasUcagi" checked
                                             onchange="validateCheckboxSelection()">
-                                        <input type="number" class="rule-input" id="minUAV" value="0" min="0" max="100">
-                                        <input type="number" class="rule-input" id="maxUAV" value="15" min="0"
+                                        <input type="number" class="rule-input" id="minSavasUcagi" value="10" min="0"
+                                            max="100">
+                                        <input type="number" class="rule-input" id="maxSavasUcagi" value="15" min="0"
                                             max="100">
                                     </div>
 
-                                    <div class="target-rule-row" data-target="MINI_UAV">
-                                        <span class="target-name">MINI_UAV</span>
-                                        <input type="checkbox" class="target-checkbox" id="chkMiniUAV" checked
+                                    <div class="target-rule-row" data-target="DRONE">
+                                        <span class="target-name">DRONE</span>
+                                        <input type="checkbox" class="target-checkbox" id="chkDrone" checked
                                             onchange="validateCheckboxSelection()">
-                                        <input type="number" class="rule-input" id="minMiniUAV" value="0" min="0"
-                                            max="100">
-                                        <input type="number" class="rule-input" id="maxMiniUAV" value="15" min="0"
+                                        <input type="number" class="rule-input" id="minDrone" value="0" min="0" max="100">
+                                        <input type="number" class="rule-input" id="maxDrone" value="15" min="0"
                                             max="100">
                                     </div>
                                 </div>

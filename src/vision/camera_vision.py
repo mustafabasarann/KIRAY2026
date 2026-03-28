@@ -26,10 +26,11 @@ class CameraVisionProvider(IVisionProvider):
         
         # YOLO class_id -> TargetType mapping
         self._class_id_to_target = {
-            1: TargetType.HELICOPTER,
-            2: TargetType.ROCKET,
-            3: TargetType.MINI_UAV,
-            4: TargetType.F16,
+            0: TargetType.BALON,
+            1: TargetType.BALISTIK,
+            2: TargetType.HELIKOPTER,
+            3: TargetType.SAVAS_UCAGI,
+            4: TargetType.DRONE,
         }
 
         self.current_mode = "IDLE"

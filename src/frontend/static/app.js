@@ -693,6 +693,13 @@ function updateStage3FireMode() {
 
 function manualFire() {
     if (!checkSystemRunning()) return;
+
+    // Atışa yasak bölge kontrolü
+    if (isInFireRestrictedZone()) {
+        addLog('⛔ ATIŞ ENGELLENDİ! Atışa yasak bölgedesiniz.', 'error');
+        return;
+    }
+
     // Backend'e gönder
     if (window.backend && typeof window.backend.manual_fire === 'function') {
         window.backend.manual_fire();
@@ -721,11 +728,11 @@ function saveTargetSettings() {
 
     // Backend'e hedef kurallarını gönder
     const targets = [
-        { type: 'F16', chk: 'chkF16', min: 'minF16', max: 'maxF16' },
-        { type: 'HELICOPTER', chk: 'chkHelicopter', min: 'minHelicopter', max: 'maxHelicopter' },
-        { type: 'ROCKET', chk: 'chkRocket', min: 'minRocket', max: 'maxRocket' },
-        { type: 'UAV', chk: 'chkUAV', min: 'minUAV', max: 'maxUAV' },
-        { type: 'MINI_UAV', chk: 'chkMiniUAV', min: 'minMiniUAV', max: 'maxMiniUAV' }
+        { type: 'BALON', chk: 'chkBalon', min: 'minBalon', max: 'maxBalon' },
+        { type: 'BALISTIK', chk: 'chkBalistik', min: 'minBalistik', max: 'maxBalistik' },
+        { type: 'HELIKOPTER', chk: 'chkHelikopter', min: 'minHelikopter', max: 'maxHelikopter' },
+        { type: 'SAVAS_UCAGI', chk: 'chkSavasUcagi', min: 'minSavasUcagi', max: 'maxSavasUcagi' },
+        { type: 'DRONE', chk: 'chkDrone', min: 'minDrone', max: 'maxDrone' }
     ];
 
     targets.forEach(t => {
@@ -909,10 +916,9 @@ function fire() {
             addLog(`🎯 A2 İMHA: Tur ${currentRound}, Hedef #${window.hitsInRound} -> +${totalPoints} Puan`, 'success');
         }
         else if (stage === 'A3') {
-            // A3 Puanlama: F16: 30, Helikopter/Füze: 15, İHA: 10
-            if (targetName.includes('F16')) totalPoints = 30;
-            else if (targetName.includes('HELİKOPTER') || targetName.includes('FÜZE') || targetName.includes('ROCKET')) totalPoints = 15;
-            else if (targetName.includes('İHA') || targetName.includes('UAV')) totalPoints = 10;
+            // A3 Puanlama
+            if (targetName.includes('SAVAS_UCAGI')) totalPoints = 30;
+            else if (targetName.includes('HELIKOPTER') || targetName.includes('BALISTIK')) totalPoints = 15;
             else totalPoints = 10;
 
             addLog(`🎯 A3 İMHA: ${targetName} -> +${totalPoints} Puan`, 'success');
@@ -1127,6 +1133,12 @@ function stopMovement() {
 
 
 function fireWeapon() {
+    // 0. ATIŞA YASAK BÖLGE KONTROLÜ (EN ÖNCELİKLİ)
+    if (isInFireRestrictedZone()) {
+        addLog('⛔ ATIŞ ENGELLENDİ! Atışa yasak bölgedesiniz.', 'error');
+        return;
+    }
+
     // 1. Otonom moddayken manuel ateşleme kontrolü
     const modeVal = document.getElementById('systemModeDisplay') || document.getElementById('fireModeValue');
     if (modeVal && modeVal.textContent === 'OTONOM') {
@@ -1458,6 +1470,9 @@ function setCameraActiveInternal(active) {
 }
 
 // Function to update telemetry (pan, tilt, distance) from backend
+// Track fire restricted zone state to avoid log spam
+let _wasInFireRestrictedZone = false;
+
 window.updateTelemetry = function (az, el, dist) {
     updateHUD({
         pan: az.toFixed(1),
@@ -1466,7 +1481,77 @@ window.updateTelemetry = function (az, el, dist) {
     });
     panAngle = az;
     tiltAngle = el;
+
+    // Atışa yasak bölge kontrolü
+    checkFireRestrictedZone(az, el);
 };
+
+/**
+ * Frontend tarafında atışa yasak bölge kontrolü.
+ * UI'daki fire restriction ayarlarını okur ve mevcut açıya göre uyarı gösterir.
+ */
+function checkFireRestrictedZone(az, el) {
+    const overlay = document.getElementById('fireRestrictedOverlay');
+    const detail = document.getElementById('fireRestrictedDetail');
+    if (!overlay) return;
+
+    // Checkbox aktif mi kontrol et
+    const chk = document.getElementById('chkFireRestrictionActive');
+    if (!chk || !chk.checked) {
+        // Yasak bölge pasif — uyarıyı kaldır
+        overlay.classList.remove('active');
+        if (_wasInFireRestrictedZone) {
+            _wasInFireRestrictedZone = false;
+        }
+        return;
+    }
+
+    // UI'dan sınır değerlerini oku
+    const minPan = parseFloat(document.getElementById('fireRestMinPan').value) || -30;
+    const maxPan = parseFloat(document.getElementById('fireRestMaxPan').value) || 30;
+    const minTilt = parseFloat(document.getElementById('fireRestMinTilt').value) || -5;
+    const maxTilt = parseFloat(document.getElementById('fireRestMaxTilt').value) || 30;
+
+    // Backend mantığı ile aynı: izin verilen aralık dışındaysa yasak
+    const isRestricted = (az < minPan || az > maxPan || el < minTilt || el > maxTilt);
+
+    if (isRestricted) {
+        overlay.classList.add('active');
+        if (detail) {
+            detail.textContent = `Az: ${az.toFixed(1)}° | El: ${el.toFixed(1)}°`;
+        }
+        // İlk girişte log bas (spam'i önlemek için)
+        if (!_wasInFireRestrictedZone) {
+            _wasInFireRestrictedZone = true;
+            addLog(`⛔ ATIŞA YASAK BÖLGE! Az: ${az.toFixed(1)}°, El: ${el.toFixed(1)}°`, 'error');
+        }
+    } else {
+        overlay.classList.remove('active');
+        if (_wasInFireRestrictedZone) {
+            _wasInFireRestrictedZone = false;
+            addLog(`✅ Atışa yasak bölgeden çıkıldı. Az: ${az.toFixed(1)}°, El: ${el.toFixed(1)}°`, 'success');
+        }
+    }
+}
+
+/**
+ * Mevcut açı atışa yasak bölgede mi? (Tüm ateş fonksiyonları tarafından kullanılır)
+ * Backend ile aynı mantık: izin verilen aralık dışı = yasak
+ */
+function isInFireRestrictedZone() {
+    const chk = document.getElementById('chkFireRestrictionActive');
+    if (!chk || !chk.checked) return false;
+
+    const minPan = parseFloat(document.getElementById('fireRestMinPan').value) || -30;
+    const maxPan = parseFloat(document.getElementById('fireRestMaxPan').value) || 30;
+    const minTilt = parseFloat(document.getElementById('fireRestMinTilt').value) || -5;
+    const maxTilt = parseFloat(document.getElementById('fireRestMaxTilt').value) || 30;
+
+    const az = panAngle;
+    const el = tiltAngle;
+
+    return (az < minPan || az > maxPan || el < minTilt || el > maxTilt);
+}
 
 
 // Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
@@ -1521,7 +1606,7 @@ window.updateDetections = function (detections) {
 
                 let color = '#FFFF00'; 
                 let shadowColor = 'rgba(255,255,0,0.5)';
-                if (det.class_name === 'F16' || det.class_name === 'HELICOPTER') {
+                if (det.class_name === 'SAVAS_UCAGI' || det.class_name === 'HELIKOPTER') {
                     color = '#FF3B3B';
                     shadowColor = 'rgba(255,59,59,0.5)';
                 } else if (det.class_name === 'ALLY_PLANE') {
@@ -1568,17 +1653,19 @@ window.updateDetections = function (detections) {
         } else {
             detections.forEach(det => {
                 const card = document.createElement('div');
-                let isEnemy = (det.class_name === 'F16' || det.class_name === 'HELICOPTER' || det.class_name === 'ROCKET' || det.class_name === 'UAV');
-                let isFriend = (det.class_name === 'ALLY_PLANE');
+                let isEnemy = (det.class_name !== 'ALLY_PLANE' && det.class_name !== 'UNKNOWN');
 
-                card.className = `target-card ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}`;
+                let icon = '🎯';
+                if (det.class_name === 'ALLY_PLANE') icon = '🔵';
+                else if (det.class_name === 'UNKNOWN') icon = '❓';
+                else if (det.class_name === 'SAVAS_UCAGI') icon = '✈️';
+                else if (det.class_name === 'HELIKOPTER') icon = '🚁';
+                else if (det.class_name === 'BALISTIK') icon = '🚀';
+                else if (det.class_name === 'BALON') icon = '🎈';
+                else icon = '🛩️';
+
+                card.className = `target-card ${isEnemy ? 'enemy' : (det.class_name === 'ALLY_PLANE' ? 'friendly' : '')}`;
                 card.onclick = function () { selectTargetWithBackend(det.id || 0); }; 
-
-                let icon = '❓';
-                if (det.class_name === 'F16') icon = '✈️';
-                else if (det.class_name === 'HELICOPTER') icon = '🚁';
-                else if (det.class_name === 'ROCKET') icon = '🚀';
-                else if (det.class_name === 'UAV') icon = '🛸';
 
                 card.innerHTML = `
                             <div class="target-card-header">
@@ -1655,6 +1742,13 @@ function selectTargetWithBackend(targetId) {
 function fireWeaponWithBackend() {
     // Call the existing fireWeapon which is already patched to call backend
     if (!checkSystemRunning()) return;
+
+    // Atışa yasak bölge kontrolü — backend'e komut bile göndermiyoruz
+    if (isInFireRestrictedZone()) {
+        addLog('⛔ ATIŞ ENGELLENDİ! Atışa yasak bölgedesiniz.', 'error');
+        return;
+    }
+
     fireWeapon();
     if (window.backend && typeof window.backend.fire === 'function') {
         window.backend.fire();

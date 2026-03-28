@@ -1434,6 +1434,135 @@ body {
 }
 
 /* ============================================
+   ATIŞA YASAK BÖLGE UYARI OVERLAY'İ
+   ============================================ */
+.fire-restricted-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.fire-restricted-overlay.active {
+    opacity: 1;
+}
+
+/* Pulsing red border */
+.fire-restricted-border {
+    position: absolute;
+    inset: 0;
+    border: 3px solid transparent;
+    border-radius: var(--radius-lg);
+    transition: border-color 0.3s ease;
+}
+
+.fire-restricted-overlay.active .fire-restricted-border {
+    border-color: rgba(255, 59, 59, 0.8);
+    animation: fire-restricted-border-pulse 1s ease-in-out infinite;
+    box-shadow:
+        inset 0 0 30px rgba(255, 59, 59, 0.15),
+        0 0 20px rgba(255, 59, 59, 0.3);
+}
+
+@keyframes fire-restricted-border-pulse {
+    0%, 100% {
+        border-color: rgba(255, 59, 59, 0.8);
+        box-shadow:
+            inset 0 0 30px rgba(255, 59, 59, 0.15),
+            0 0 20px rgba(255, 59, 59, 0.3);
+    }
+    50% {
+        border-color: rgba(255, 59, 59, 1);
+        box-shadow:
+            inset 0 0 50px rgba(255, 59, 59, 0.25),
+            0 0 40px rgba(255, 59, 59, 0.5);
+    }
+}
+
+/* Warning banner */
+.fire-restricted-banner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.8);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 32px;
+    background: rgba(180, 20, 20, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 2px solid rgba(255, 59, 59, 0.9);
+    border-radius: 12px;
+    box-shadow:
+        0 0 30px rgba(255, 59, 59, 0.5),
+        0 0 60px rgba(255, 59, 59, 0.25),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    white-space: nowrap;
+}
+
+.fire-restricted-overlay.active .fire-restricted-banner {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    animation: fire-restricted-banner-glow 1.5s ease-in-out infinite;
+}
+
+@keyframes fire-restricted-banner-glow {
+    0%, 100% {
+        box-shadow:
+            0 0 30px rgba(255, 59, 59, 0.5),
+            0 0 60px rgba(255, 59, 59, 0.25);
+    }
+    50% {
+        box-shadow:
+            0 0 45px rgba(255, 59, 59, 0.7),
+            0 0 90px rgba(255, 59, 59, 0.4);
+    }
+}
+
+.fire-restricted-icon {
+    font-size: 28px;
+    line-height: 1;
+    animation: fire-restricted-icon-shake 0.6s ease-in-out infinite;
+}
+
+@keyframes fire-restricted-icon-shake {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-5deg); }
+    75% { transform: rotate(5deg); }
+}
+
+.fire-restricted-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.fire-restricted-title {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    color: #ffffff;
+    text-shadow:
+        0 0 10px rgba(255, 59, 59, 0.9),
+        0 0 20px rgba(255, 59, 59, 0.6);
+}
+
+.fire-restricted-detail {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(255, 200, 200, 0.9);
+    letter-spacing: 1px;
+}
+
+/* ============================================
            CONTROL TABS SYSTEM - HAREKET KONTROL
            ============================================ */
 .control-tabs {
