@@ -888,12 +888,12 @@ function fire() {
         let totalPoints = 0;
 
         if (stage === 'A1') {
-            // A1 Puanlama: Yakın (0-5km): 5, Orta (5-10km): 10, Uzun (10km+): 20
+            // A1 Puanlama: Yakın (5m): 5, Orta (10m): 10, Uzun (15m): 20
             if (distance <= 5) totalPoints = 5;
             else if (distance <= 10) totalPoints = 10;
             else totalPoints = 20;
 
-            addLog(`🎯 A1 İMHA: ${targetName} (${distance}km) -> +${totalPoints} Puan`, 'success');
+            addLog(`🎯 A1 İMHA: ${targetName} (${distance}m) -> +${totalPoints} Puan`, 'success');
         }
         else if (stage === 'A2') {
             // A2 Puanlama: 1 hedef: 5, 2 hedef: 15, 3 hedef: 30 (tur başına toplam)
@@ -1223,6 +1223,62 @@ function saveMinDistance() {
     btn.innerHTML = '✅';
     setTimeout(() => {
         btn.innerHTML = originalText;
+    }, 1500);
+}
+
+// ============================================
+// YASAK BÖLGE KAYDETME FONKSİYONLARI
+// ============================================
+
+function saveMovementRestriction() {
+    const settings = {
+        active: document.getElementById('chkMoveRestrictionActive').checked,
+        minPan: parseFloat(document.getElementById('moveRestMinPan').value),
+        maxPan: parseFloat(document.getElementById('moveRestMaxPan').value),
+        minTilt: parseFloat(document.getElementById('moveRestMinTilt').value),
+        maxTilt: parseFloat(document.getElementById('moveRestMaxTilt').value)
+    };
+
+    if (window.backend && typeof window.backend.set_movement_restriction === 'function') {
+        window.backend.set_movement_restriction(JSON.stringify(settings));
+    }
+
+    addLog(`🚫 Harekete Yasak Bölge ${settings.active ? 'AKTİF' : 'PASİF'} — Pan: ${settings.minPan}° / ${settings.maxPan}°, Tilt: ${settings.minTilt}° / ${settings.maxTilt}°`, settings.active ? 'warning' : 'info');
+
+    // Görsel geri bildirim
+    const btn = event.target;
+    const originalText = btn.textContent;
+    btn.textContent = '✅ KAYDEDİLDİ';
+    btn.style.background = 'var(--color-success)';
+    setTimeout(() => {
+        btn.textContent = originalText;
+        btn.style.background = '';
+    }, 1500);
+}
+
+function saveFireRestriction() {
+    const settings = {
+        active: document.getElementById('chkFireRestrictionActive').checked,
+        minPan: parseFloat(document.getElementById('fireRestMinPan').value),
+        maxPan: parseFloat(document.getElementById('fireRestMaxPan').value),
+        minTilt: parseFloat(document.getElementById('fireRestMinTilt').value),
+        maxTilt: parseFloat(document.getElementById('fireRestMaxTilt').value)
+    };
+
+    if (window.backend && typeof window.backend.set_fire_restriction === 'function') {
+        window.backend.set_fire_restriction(JSON.stringify(settings));
+    }
+
+    addLog(`🎯 Atışa Yasak Bölge ${settings.active ? 'AKTİF' : 'PASİF'} — Pan: ${settings.minPan}° / ${settings.maxPan}°, Tilt: ${settings.minTilt}° / ${settings.maxTilt}°`, settings.active ? 'warning' : 'info');
+
+    // Görsel geri bildirim
+    const btn = event.target;
+    const originalText = btn.textContent;
+    btn.textContent = '✅ KAYDEDİLDİ';
+    btn.style.background = 'var(--color-success)';
+    setTimeout(() => {
+        btn.textContent = originalText;
+        btn.style.background = '';
     }, 1500);
 }
 

@@ -433,35 +433,80 @@
                         </div>
                     </div>
 
-                    <!-- Restricted Zone Accordion (Separated) -->
+                    <!-- Harekete Yasak Bölge Accordion -->
                     <div class="accordion-item">
                         <button class="accordion-header" onclick="toggleAccordion(this)">
-                            <span class="accordion-title"><span class="icon-prefix">☢️</span>YASAK BÖLGE YÖNETİMİ</span>
+                            <span class="accordion-title"><span class="icon-prefix">🚫</span>HAREKETE YASAK BÖLGE</span>
                         </button>
                         <div class="accordion-content">
                             <div class="restricted-zone-controls" style="margin-top:0;">
+                                <p class="control-hint" style="margin:0 0 10px 0; color:#ff6b6b;">
+                                    Motorlar bu bölgeye kesinlikle giremez.
+                                </p>
                                 <div class="restricted-inputs">
                                     <div class="restricted-input-group">
-                                        <label>Min Pan</label>
-                                        <input type="number" class="spinbox-input" id="restrictedMinPan" value="-30">
+                                        <label>Min Pan (°)</label>
+                                        <input type="number" class="spinbox-input" id="moveRestMinPan" value="-90">
                                     </div>
                                     <div class="restricted-input-group">
-                                        <label>Max Pan</label>
-                                        <input type="number" class="spinbox-input" id="restrictedMaxPan" value="30">
+                                        <label>Max Pan (°)</label>
+                                        <input type="number" class="spinbox-input" id="moveRestMaxPan" value="90">
                                     </div>
                                     <div class="restricted-input-group">
-                                        <label>Min Tilt</label>
-                                        <input type="number" class="spinbox-input" id="restrictedMinTilt" value="-10">
+                                        <label>Min Tilt (°)</label>
+                                        <input type="number" class="spinbox-input" id="moveRestMinTilt" value="-10">
                                     </div>
                                     <div class="restricted-input-group">
-                                        <label>Max Tilt</label>
-                                        <input type="number" class="spinbox-input" id="restrictedMaxTilt" value="45">
+                                        <label>Max Tilt (°)</label>
+                                        <input type="number" class="spinbox-input" id="moveRestMaxTilt" value="45">
                                     </div>
                                 </div>
                                 <label class="restricted-checkbox">
-                                    <input type="checkbox" id="chkRestrictedZoneActive">
-                                    <span>Yasak Bölge Sınırlarını Aktifleştir</span>
+                                    <input type="checkbox" id="chkMoveRestrictionActive">
+                                    <span>Harekete Yasak Bölge Aktif</span>
                                 </label>
+                                <button class="save-settings-btn" onclick="saveMovementRestriction()" style="margin-top:10px;">
+                                    💾 HAREKET SINIRLARINI KAYDET
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Atışa Yasak Bölge Accordion -->
+                    <div class="accordion-item">
+                        <button class="accordion-header" onclick="toggleAccordion(this)">
+                            <span class="accordion-title"><span class="icon-prefix">🎯</span>ATIŞA YASAK BÖLGE</span>
+                        </button>
+                        <div class="accordion-content">
+                            <div class="restricted-zone-controls" style="margin-top:0;">
+                                <p class="control-hint" style="margin:0 0 10px 0; color:#ffa94d;">
+                                    Motorlar girebilir ama ateş açılamaz.
+                                </p>
+                                <div class="restricted-inputs">
+                                    <div class="restricted-input-group">
+                                        <label>Min Pan (°)</label>
+                                        <input type="number" class="spinbox-input" id="fireRestMinPan" value="-30">
+                                    </div>
+                                    <div class="restricted-input-group">
+                                        <label>Max Pan (°)</label>
+                                        <input type="number" class="spinbox-input" id="fireRestMaxPan" value="30">
+                                    </div>
+                                    <div class="restricted-input-group">
+                                        <label>Min Tilt (°)</label>
+                                        <input type="number" class="spinbox-input" id="fireRestMinTilt" value="-5">
+                                    </div>
+                                    <div class="restricted-input-group">
+                                        <label>Max Tilt (°)</label>
+                                        <input type="number" class="spinbox-input" id="fireRestMaxTilt" value="30">
+                                    </div>
+                                </div>
+                                <label class="restricted-checkbox">
+                                    <input type="checkbox" id="chkFireRestrictionActive">
+                                    <span>Atışa Yasak Bölge Aktif</span>
+                                </label>
+                                <button class="save-settings-btn" onclick="saveFireRestriction()" style="margin-top:10px;">
+                                    💾 ATIŞ SINIRLARINI KAYDET
+                                </button>
                             </div>
                         </div>
                     </div>

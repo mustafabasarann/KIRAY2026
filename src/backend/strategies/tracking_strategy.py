@@ -51,18 +51,21 @@ class TrackingStrategy(BaseStrategy):
         return az_speed, el_speed, should_fire, target.id
 
     def _select_target(self, detections: List[Detection]) -> Optional[Detection]:
+        # Dost hedefleri filtrele (ALLY_PLANE vurulmaz)
+        enemy_detections = [d for d in detections if d.class_name != TargetType.ALLY_PLANE]
+        
         if self.locked_target_id is not None:
-            for d in detections:
+            for d in enemy_detections:
                 if d.id == self.locked_target_id:
                     return d
-        if not detections:
+        if not enemy_detections:
             return None
-        frame_w, frame_h = detections[0].frame_size
+        frame_w, frame_h = enemy_detections[0].frame_size
         frame_center_x = frame_w / 2
         frame_center_y = frame_h / 2
         best_target = None
         min_dist_sq = float('inf')
-        for d in detections:
+        for d in enemy_detections:
             cx, cy = d.center
             dist_sq = (cx - frame_center_x)**2 + (cy - frame_center_y)**2
             if dist_sq < min_dist_sq:

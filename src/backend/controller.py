@@ -50,6 +50,18 @@ class Controller(IController):
             'general': {'deadzone': 0.5, 'smoothing': 0.3, 'accelLimit': 50, 'brakeForce': 0.8}
         }
         
+        # Yasak Bölge Ayarları
+        self.movement_restriction = {
+            'active': False,
+            'minPan': -90.0, 'maxPan': 90.0,
+            'minTilt': -10.0, 'maxTilt': 45.0
+        }
+        self.fire_restriction = {
+            'active': False,
+            'minPan': -30.0, 'maxPan': 30.0,
+            'minTilt': -5.0, 'maxTilt': 30.0
+        }
+        
         # Manuel Kontrol Limitleri (Config'den)
         self.MAX_MANUAL_SPEED = Config.MAX_MANUAL_SPEED
         self.MIN_MANUAL_SPEED = -Config.MAX_MANUAL_SPEED
@@ -194,6 +206,12 @@ class Controller(IController):
         az_speed = max(self.MIN_MANUAL_SPEED, min(self.MAX_MANUAL_SPEED, az_speed))
         el_speed = max(self.MIN_MANUAL_SPEED, min(self.MAX_MANUAL_SPEED, el_speed))
         
+        # Harekete yasak bölge kontrolü
+        if self._is_in_movement_restricted_zone(az_speed, el_speed):
+            az_speed = 0.0
+            el_speed = 0.0
+            logger.warning("Harekete yasak bölge! Motor komutu engellendi.")
+        
         self._cmd_az_speed = az_speed
         self._cmd_el_speed = el_speed
         
@@ -256,12 +274,19 @@ class Controller(IController):
         # 1. Motor Hızı Gönder
         if target_id is not None:
             self._locked_target_id = target_id
+            
+            # Harekete yasak bölge kontrolü (otonom modlar için de geçerli)
+            if self._is_in_movement_restricted_zone(az_speed, el_speed):
+                az_speed = 0.0
+                el_speed = 0.0
+                logger.warning("Otonom mod: Harekete yasak bölge! Motor komutu engellendi.")
+            
             cmd = f"SPD:{az_speed:.1f},{el_speed:.1f};"
             self._send_command(cmd)
         else:
             self._send_command("SPD:0.0,0.0;")
 
-        # 2. Ateş Et
+        # 2. Ateş Et (fire() içinde atışa yasak bölge kontrolü zaten var)
         if should_fire:
             self.fire()
 
@@ -318,9 +343,83 @@ class Controller(IController):
         
         print(f"[Controller] PID Ayarları Güncellendi: Az(Kp:{az_kp}, Ki:{az_ki}, Kd:{az_kd}) El(Kp:{el_kp}, Ki:{el_ki}, Kd:{el_kd})")
 
+    # ============================================
+    # YASAK BÖLGE KONTROL FONKSİYONLARI
+    # ============================================
+    
+    def set_movement_restriction(self, settings: dict) -> None:
+        """Harekete yasak bölge ayarlarını güncelle"""
+        self.movement_restriction = {
+            'active': bool(settings.get('active', False)),
+            'minPan': float(settings.get('minPan', -90)),
+            'maxPan': float(settings.get('maxPan', 90)),
+            'minTilt': float(settings.get('minTilt', -10)),
+            'maxTilt': float(settings.get('maxTilt', 45))
+        }
+        logger.info(f"Harekete Yasak Bölge: {'AKTİF' if self.movement_restriction['active'] else 'PASİF'}")
+    
+    def set_fire_restriction(self, settings: dict) -> None:
+        """Atışa yasak bölge ayarlarını güncelle"""
+        self.fire_restriction = {
+            'active': bool(settings.get('active', False)),
+            'minPan': float(settings.get('minPan', -30)),
+            'maxPan': float(settings.get('maxPan', 30)),
+            'minTilt': float(settings.get('minTilt', -5)),
+            'maxTilt': float(settings.get('maxTilt', 30))
+        }
+        logger.info(f"Atışa Yasak Bölge: {'AKTİF' if self.fire_restriction['active'] else 'PASİF'}")
+    
+    def _is_in_movement_restricted_zone(self, az_speed: float, el_speed: float) -> bool:
+        """Mevcut açı + hareket yönü yasak bölgeye giriyorsa True döner"""
+        if not self.movement_restriction['active']:
+            return False
+        
+        az = self._azimuth
+        el = self._elevation
+        r = self.movement_restriction
+        
+        # Mevcut açı zaten izin verilen aralık dışındaysa engelle
+        # Aralık DIŞI = yasak bölge mantığı:
+        # Motorun izin verilen alanı: minPan..maxPan, minTilt..maxTilt
+        # Bu aralığın dışına çıkmaya çalışıyorsa engelle
+        if az_speed > 0 and az >= r['maxPan']:
+            return True
+        if az_speed < 0 and az <= r['minPan']:
+            return True
+        if el_speed > 0 and el >= r['maxTilt']:
+            return True
+        if el_speed < 0 and el <= r['minTilt']:
+            return True
+        
+        return False
+    
+    def _is_in_fire_restricted_zone(self) -> bool:
+        """Mevcut açı atışa yasak bölgedeyse True döner"""
+        if not self.fire_restriction['active']:
+            return False
+        
+        az = self._azimuth
+        el = self._elevation
+        r = self.fire_restriction
+        
+        # Atışa yasak bölge DIŞINDA ise ateş açılabilir
+        # Yani izin verilen aralık: minPan..maxPan, minTilt..maxTilt
+        # Bu aralığın dışındaysa ateş yasak
+        if az < r['minPan'] or az > r['maxPan']:
+            return True
+        if el < r['minTilt'] or el > r['maxTilt']:
+            return True
+        
+        return False
+
     def fire(self):
         """Ateş komutu gönder"""
         if self._is_armed:
+            # Atışa yasak bölge kontrolü
+            if self._is_in_fire_restricted_zone():
+                logger.warning(f"ATIŞ ENGELLENDİ! Yasak bölge. Az: {self._azimuth:.1f}°, El: {self._elevation:.1f}°")
+                return
+            
             target_id = self._locked_target_id
             
             print(f"[Controller] FIRE! Target: {target_id}")

@@ -179,6 +179,36 @@ class WebBridge(QObject):
         self.controller.fire()
         print("[WebBridge] A3 MANUEL ATEŞ!")
 
+    # ============================================
+    # YASAK BÖLGE KONTROL SLOT'LARI
+    # ============================================
+    
+    @Slot(str)
+    def set_movement_restriction(self, settings_json: str):
+        """Harekete yasak bölge ayarlarını güncelle - motorların giremeyeceği alan"""
+        import json
+        try:
+            settings = json.loads(settings_json)
+            self.controller.set_movement_restriction(settings)
+            print(f"[WebBridge] Harekete Yasak Bölge: {'AKTİF' if settings.get('active') else 'PASİF'} "
+                  f"Pan: {settings.get('minPan')}° / {settings.get('maxPan')}°, "
+                  f"Tilt: {settings.get('minTilt')}° / {settings.get('maxTilt')}°")
+        except Exception as e:
+            print(f"[WebBridge] Hareket yasak bölge parse hatası: {e}")
+    
+    @Slot(str)
+    def set_fire_restriction(self, settings_json: str):
+        """Atışa yasak bölge ayarlarını güncelle - motorlar girebilir ama ateş açılamaz"""
+        import json
+        try:
+            settings = json.loads(settings_json)
+            self.controller.set_fire_restriction(settings)
+            print(f"[WebBridge] Atışa Yasak Bölge: {'AKTİF' if settings.get('active') else 'PASİF'} "
+                  f"Pan: {settings.get('minPan')}° / {settings.get('maxPan')}°, "
+                  f"Tilt: {settings.get('minTilt')}° / {settings.get('maxTilt')}°")
+        except Exception as e:
+            print(f"[WebBridge] Ateş yasak bölge parse hatası: {e}")
+
     def get_current_state(self) -> dict:
         """Mevcut sistem durumunu döndür"""
         state = self.controller.get_state()
