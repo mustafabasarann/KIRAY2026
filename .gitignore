@@ -11,6 +11,9 @@ env/
 venv/
 .venv/
 
+# Environment Variables
+.env
+
 # IDE
 .vscode/
 .idea/

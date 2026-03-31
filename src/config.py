@@ -1,8 +1,16 @@
 """
 KIRAY2026 Configuration
 Centralized configuration for all system parameters
+Environment variables are loaded from .env file
 """
 import math
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Load .env file from project root
+env_path = Path(__file__).parent.parent / ".env"
+load_dotenv(env_path)
 
 class Config:
     """System-wide configuration"""
@@ -10,8 +18,8 @@ class Config:
     # ============================================
     # SERIAL COMMUNICATION
     # ============================================
-    SERIAL_PORT = "AUTO"  # "AUTO" to auto-detect, or specify like "COM7"
-    SERIAL_BAUD = 115200
+    SERIAL_PORT = os.getenv("SERIAL_PORT", "AUTO")  # "AUTO" to auto-detect, or specify like "COM7"
+    SERIAL_BAUD = int(os.getenv("SERIAL_BAUD", 115200))
     SERIAL_TIMEOUT = 1.0  # seconds
     SERIAL_RECONNECT_INTERVAL = 5.0  # seconds
     
@@ -25,14 +33,14 @@ class Config:
     # VISION SYSTEM
     # ============================================
     YOLO_MODEL_PATH = "models/best.pt"
-    YOLO_CONF_THRESHOLD = 0.5  # Confidence threshold (0.0 - 1.0)
-    YOLO_DEVICE = "auto"  # "auto", "cpu", "cuda", "mps"
+    YOLO_CONF_THRESHOLD = float(os.getenv("YOLO_CONF_THRESHOLD", 0.5))  # Confidence threshold (0.0 - 1.0)
+    YOLO_DEVICE = os.getenv("YOLO_DEVICE", "auto")  # "auto", "cpu", "cuda", "mps"
     YOLO_HALF_PRECISION = True  # FP16: CUDA GPU'da ~%30-50 hız artışı (CPU'da otomatik kapatılır)
     
-    CAMERA_INDEX = 0  # Default camera index
-    CAMERA_WIDTH = 960
-    CAMERA_HEIGHT = 600
-    CAMERA_FPS = 80
+    CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", 0))  # Default camera index
+    CAMERA_WIDTH = int(os.getenv("CAMERA_WIDTH", 960))
+    CAMERA_HEIGHT = int(os.getenv("CAMERA_HEIGHT", 600))
+    CAMERA_FPS = int(os.getenv("CAMERA_FPS", 80))
     
     # MJPEG Stream Server
     MJPEG_HOST = '127.0.0.1'
@@ -53,9 +61,9 @@ class Config:
     TRACK_WIDTH_M = 16.0        # Pist genişliği (metre)
     
     # Oklüzyon hesaplama değişkenleri
-    OBSTACLE_WIDTH_M = 1.5      # Engelin genişliği (metre) — yarışma günü ölçüp güncelle
-    TARGET_SPEED_MS = 3.0       # Hedefin tahmini hızı (m/s) — yarışma günü gözlemle
-    SAFETY_MULTIPLIER = 1.5     # Güvenlik çarpanı (hesaplanan süreyi 1.5x artır)
+    OBSTACLE_WIDTH_M = float(os.getenv("OBSTACLE_WIDTH_M", 1.5))      # Engelin genişliği (metre) — yarışma günü ölçüp güncelle
+    TARGET_SPEED_MS = float(os.getenv("TARGET_SPEED_MS", 3.0))       # Hedefin tahmini hızı (m/s) — yarışma günü gözlemle
+    SAFETY_MULTIPLIER = float(os.getenv("SAFETY_MULTIPLIER", 1.5))     # Güvenlik çarpanı (hesaplanan süreyi 1.5x artır)
     
     # ============================================
     # TRACKING STRATEGY (ASAMA 2)
@@ -72,7 +80,7 @@ class Config:
     # ============================================
     # LOGGING
     # ============================================
-    LOG_LEVEL = "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+    LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")  # DEBUG, INFO, WARNING, ERROR, CRITICAL
     LOG_TO_FILE = False
     LOG_FILE_PATH = "logs/kiray.log"
     
