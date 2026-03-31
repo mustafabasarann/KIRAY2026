@@ -36,7 +36,7 @@ class Config:
     
     # MJPEG Stream Server
     MJPEG_HOST = '127.0.0.1'
-    MJPEG_PORT = 8765            # Yerel MJPEG sunucu portu
+    MJPEG_PORT = 8767            # Yerel MJPEG sunucu portu
     MJPEG_JPEG_QUALITY = 85      # JPEG kalitesi (0-100), 85 = yüksek kalite
     
     # ============================================

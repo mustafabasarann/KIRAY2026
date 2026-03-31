@@ -16,23 +16,23 @@ help:
 
 # Ana uygulama
 run:
-	python -m src.app
+	python3 -m src.app
 
 # Platform-aware kurulum
 setup:
-	python scripts/setup_environment.py
+	python3 scripts/setup_environment.py
 
 # Testler
 test:
-	python -m pytest tests/ -v
+	python3 -m pytest tests/ -v
 
 # Linting
 lint:
-	python -m ruff check src/ tests/
+	python3 -m ruff check src/ tests/
 
 # Kamera tanılama
 check-cameras:
-	python scripts/test_cameras.py
+	python3 scripts/test_cameras.py
 
 # Temizlik
 clean:
