@@ -1,5 +1,6 @@
 from typing import List, Tuple, Optional
 from ...common.types import Detection, SystemState, TargetType
+from ...config import Config
 from .base_strategy import BaseStrategy
 import math
 
@@ -7,11 +8,25 @@ class TrackingStrategy(BaseStrategy):
     """
     MOD 2: Gördüğü her şeyi vuran tam otonom mod.
     Kural: Hedef belirlenen (örn: 5m) mesafeden uzaktaysa vurulabilir.
+    
+    Oklüzyon Dayanıklılığı:
+        Hedef detection listesinden düştüğünde hemen kilidi bırakmaz.
+        GRACE_PERIOD_FRAMES kadar frame boyunca son hesaplanan hız 
+        korunarak "coast" (sürükleme) yapılır. Bu süre içinde tracker
+        (BoT-SORT, track_buffer=Config.get_track_buffer()) hedefi 
+        yeniden eşleştirirse kesintisiz devam edilir.
     """
     def __init__(self):
         self.locked_target_id: Optional[int] = None
         self.MIN_ENGAGEMENT_DISTANCE = 5.0 # Varsayılan, kod içinden değiştirilebilir
         self.DEADZONE_PX = 40 # Piksel cinsinden olu bolge (Titreme onleyici)
+        
+        # --- OCCLUSION GRACE PERIOD ---
+        # Config'deki fiziksel parametrelerden otomatik hesaplanır
+        self.GRACE_PERIOD_FRAMES = Config.get_grace_period_frames()
+        self._frames_without_target = 0
+        self._last_az_speed = 0.0
+        self._last_el_speed = 0.0
         
         # PID Constants (Default)
         self.kp_x = 1.0; self.ki_x = 0.05; self.kd_x = 0.1
@@ -33,22 +48,48 @@ class TrackingStrategy(BaseStrategy):
         print(f"[Strategy] PID Params Updated: Az(P={az_kp}, I={az_ki}, D={az_kd}) El(P={el_kp}, I={el_ki}, D={el_kd})")
 
     def process(self, detections: List[Detection], state: SystemState) -> Tuple[float, float, bool, int]:
-        if not detections:
-            self.locked_target_id = None
-            self.integral_x = 0
-            self.integral_y = 0
-            return 0.0, 0.0, False, None
-            
         target = self._select_target(detections)
-        if not target:
-             self.locked_target_id = None
-             return 0.0, 0.0, False, None
-
-        self.locked_target_id = target.id
-        az_speed, el_speed = self._calculate_aim(target)
-        should_fire = self._should_fire(state.distance_measure)
         
-        return az_speed, el_speed, should_fire, target.id
+        # --- HEDEF BULUNDU ---
+        if target is not None:
+            self._frames_without_target = 0  # Grace counter sıfırla
+            self.locked_target_id = target.id
+            az_speed, el_speed = self._calculate_aim(target)
+            should_fire = self._should_fire(state.distance_measure)
+            
+            # Son hesaplanan hızları sakla (coast için)
+            self._last_az_speed = az_speed
+            self._last_el_speed = el_speed
+            
+            return az_speed, el_speed, should_fire, target.id
+        
+        # --- HEDEF GÖRÜNMEDİ (Oklüzyon olabilir) ---
+        if self.locked_target_id is not None:
+            self._frames_without_target += 1
+            
+            if self._frames_without_target <= self.GRACE_PERIOD_FRAMES:
+                # Grace period: Son hız ile coast yap, kilidi kırma
+                # Hızı kademeli olarak azalt (doğal yavaşlama)
+                decay = 1.0 - (self._frames_without_target / self.GRACE_PERIOD_FRAMES) * 0.5
+                coast_az = self._last_az_speed * decay
+                coast_el = self._last_el_speed * decay
+                
+                if self._frames_without_target % 10 == 1:
+                    print(f"[Tracking] ⚠️ COAST: ID={self.locked_target_id}, frame {self._frames_without_target}/{self.GRACE_PERIOD_FRAMES}")
+                
+                # Grace sırasında ateş etme (hedefi görmüyoruz)
+                return coast_az, coast_el, False, self.locked_target_id
+            else:
+                # Grace süresi doldu → kilidi bırak
+                print(f"[Tracking] ❌ LOCK LOST: ID={self.locked_target_id} ({self.GRACE_PERIOD_FRAMES} frame sonra)")
+                self.locked_target_id = None
+                self._frames_without_target = 0
+                self._last_az_speed = 0.0
+                self._last_el_speed = 0.0
+                self.integral_x = 0
+                self.integral_y = 0
+        
+        return 0.0, 0.0, False, None
 
     def _select_target(self, detections: List[Detection]) -> Optional[Detection]:
         if self.locked_target_id is not None:

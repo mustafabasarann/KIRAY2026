@@ -1,0 +1,24 @@
+# KIRAY2026 - BoT-SORT Tracker Config (Occlusion-Robust)
+# =====================================================
+# Varsayılan botsort.yaml'dan türetilmiştir.
+# Temel fark: track_buffer 60 frame'e çıkarıldı → hedef 2 saniye gizlense bile ID korunur.
+# track_low_thresh düşürüldü → oklüzyon sırasında düşük confidence tespitleri de eşleştirilir.
+
+tracker_type: botsort
+
+# --- ASSOCIATION THRESHOLDS ---
+track_high_thresh: 0.20      # Birinci aşama eşleştirmesi: default 0.25, düşürdük → daha fazla tespit ilk turda eşleşir
+track_low_thresh: 0.05       # İkinci aşama (low-score recovery): default 0.1, agresif düşürdük → oklüzyon sırasında yarı-görünen hedefler yakalanır
+new_track_thresh: 0.30       # Yeni ID başlatma eşiği: default 0.25, *yükselttik* → rastgele düşük skorlu tespitlere yeni ID verilmesini engeller
+track_buffer: 60             # ★ KRİTİK: Kayıp hedefin bellekte tutulma süresi (frame). 80 FPS'de ~0.75 saniye, 30 FPS'de ~2 saniye
+match_thresh: 0.75           # IoU eşleştirme eşiği: default 0.8, hafif düşürdük → hedef boyut değiştirince ID kaybetmeyi azaltır
+fuse_score: true             # Detection score ile IoU'yu birleştir → zayıf tespitlerde eşleştirmeyi stabilize eder
+
+# --- GLOBAL MOTION COMPENSATION ---
+gmc_method: sparseOptFlow    # Kamera (pan-tilt) hareket ederken arka planın kaymasını telafi eder (ÇOK ÖNEMLİ)
+
+# --- ReID (Re-Identification) ---
+proximity_thresh: 0.5        # ReID uygulama için minimum IoU yakınlığı
+appearance_thresh: 0.80      # ReID görünüm benzerliği eşiği
+with_reid: false             # ReID modeli kullanma → fazladan GPU yükü gerektirir; şimdilik kapalı
+model: auto

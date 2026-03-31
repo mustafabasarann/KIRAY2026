@@ -35,10 +35,14 @@ class CameraVisionProvider(IVisionProvider):
         self.current_mode = "IDLE"
         self.last_frame = None # Son okunan kareyi saklamak için
         # Tracking ayarları
-        # Ultralytics track() ile ByteTrack kullanacağız; bu sayede aynı hedefe stabil ID verilir.
+        # BoT-SORT kullanıyoruz: oklüzyon sırasında GMC + Kalman prediction ile ID korunur.
         self._use_tracker = True
         # Performans: YOLOv8 için optimal çözünürlük (640x640)
         self._imgsz = 640  # YOLOv8'in en iyi çalıştığı boyut
+        
+        # Tracker config: Config'deki fiziksel parametrelerden hesaplanmış track_buffer ile
+        # runtime'da üretilen botsort YAML dosyası
+        self._tracker_config = self._generate_tracker_config()
         
         # GPU/CPU ayarı (Mac için MPS desteği)
         self._device = self._detect_device()
@@ -81,6 +85,70 @@ class CameraVisionProvider(IVisionProvider):
             print(f"MODEL YÜKLEME HATASI: {e}")
             self.model = None
             self._device = 'cpu'
+    
+    def _generate_tracker_config(self) -> str:
+        """
+        Config'deki fiziksel pist parametrelerinden track_buffer hesaplayarak
+        runtime'da BoT-SORT YAML config dosyası üretir.
+        
+        Bu sayede yarışma günü Config.OBSTACLE_WIDTH_M veya Config.TARGET_SPEED_MS
+        değiştirildiğinde tracker otomatik olarak güncellenir.
+        """
+        params = Config.calculate_occlusion_params()
+        track_buffer = params['track_buffer']
+        
+        print(f"{'='*60}")
+        print(f"  KIRAY2026 Oklüzyon Hesaplaması")
+        print(f"{'='*60}")
+        print(f"  Engel Genişliği  : {Config.OBSTACLE_WIDTH_M} m")
+        print(f"  Hedef Hızı       : {Config.TARGET_SPEED_MS} m/s")
+        print(f"  Kamera FPS       : {Config.CAMERA_FPS}")
+        print(f"  Güvenlik Çarpanı : {Config.SAFETY_MULTIPLIER}x")
+        print(f"  ─────────────────────────────────────")
+        print(f"  Gizli Kalma Süresi : {params['occlusion_time_sec']} saniye")
+        print(f"  Gizli Frame Sayısı : {params['frames_hidden']} frame")
+        print(f"  ★ track_buffer     : {track_buffer} frame")
+        print(f"  ★ grace_period     : {params['grace_period_frames']} frame")
+        print(f"{'='*60}")
+        
+        # Runtime'da YAML dosyası üret
+        config_dir = os.path.dirname(os.path.abspath(__file__))
+        generated_config_path = os.path.join(config_dir, 'botsort_generated.yaml')
+        
+        yaml_content = f"""# KIRAY2026 - Auto-Generated BoT-SORT Config
+# =====================================================
+# Bu dosya runtime'da Config parametrelerinden üretilmiştir.
+# Manuel düzenleme yapmayın — Config.OBSTACLE_WIDTH_M vb. değiştirin.
+# Hesaplama: {Config.OBSTACLE_WIDTH_M}m / {Config.TARGET_SPEED_MS}m/s = {params['occlusion_time_sec']}s × {Config.CAMERA_FPS}fps × {Config.SAFETY_MULTIPLIER}x = {track_buffer} frame
+
+tracker_type: botsort
+
+# --- ASSOCIATION THRESHOLDS ---
+track_high_thresh: 0.20
+track_low_thresh: 0.05
+new_track_thresh: 0.30
+track_buffer: {track_buffer}
+match_thresh: 0.75
+fuse_score: true
+
+# --- GLOBAL MOTION COMPENSATION ---
+gmc_method: sparseOptFlow
+
+# --- ReID ---
+proximity_thresh: 0.5
+appearance_thresh: 0.80
+with_reid: false
+model: auto
+"""
+        try:
+            with open(generated_config_path, 'w') as f:
+                f.write(yaml_content)
+            print(f"  [CameraVision] Tracker config üretildi: {generated_config_path}")
+            return generated_config_path
+        except Exception as e:
+            print(f"  [CameraVision] Config üretme hatası: {e}, fallback kullanılıyor")
+            # Fallback: elle yazılmış statik config
+            return os.path.join(config_dir, 'botsort_kiray.yaml')
     
     def _detect_device(self) -> str:
         """Kullanılabilir en iyi cihazı tespit eder"""
@@ -193,16 +261,20 @@ class CameraVisionProvider(IVisionProvider):
             # device: Otomatik tespit edilen cihaz (MPS/CUDA/CPU)
             
             if self._use_tracker:
+                # ★ ÖNEMLİ: conf değerini tracker config'deki track_low_thresh'e eşitle (0.05)
+                # Böylece YOLO düşük confidence'lı tespitleri de tracker'a iletir.
+                # Tracker'ın 2. aşaması (low-score association) bu sayede oklüzyon sırasında
+                # yarı görünen hedefi mevcut track ile eşleştirebilir.
+                # Gerçek filtreleme aşağıda conf >= YOLO_CONF_THRESHOLD ile yapılıyor.
                 results = self.model.track(
                     self.last_frame,
                     verbose=False,
                     persist=True,  # Tracking için şart - ID'ler frameler arasında korunur
-                    tracker="bytetrack.yaml",  # Hafif ve hızlı tracker
+                    tracker=self._tracker_config,  # BoT-SORT (oklüzyon-dirençli, GMC aktif)
                     imgsz=self._imgsz,  # 640x640 (YOLOv8 optimal)
                     device=self._device,  # Otomatik tespit edilen cihaz
-
                     half=False,  # FP16 (MPS'de bazen sorun çıkarabilir, gerekirse True yap)
-                    conf=Config.YOLO_CONF_THRESHOLD,
+                    conf=0.05,   # Tracker'ın low-score recovery'si için düşük tutuyoruz
                 )
             else:
                 results = self.model(
@@ -244,6 +316,12 @@ class CameraVisionProvider(IVisionProvider):
                     # Güven skoru ve sınıf ID'si
                     conf = float(box.conf[0])
                     cls_id = int(box.cls[0])
+                    
+                    # ★ Düşük confidence'lı tespitleri filtrele
+                    # Tracker bunları eşleştirme için gördü ama Detection listesine eklememize gerek yok.
+                    # Bu sayede controller'a sadece güvenilir tespitler gider.
+                    if conf < Config.YOLO_CONF_THRESHOLD:
+                        continue
                     
                     # Class ID'den TargetType'a çevir
                     class_name = self._class_id_to_target.get(cls_id, TargetType.UNKNOWN)

@@ -2,6 +2,7 @@
 KIRAY2026 Configuration
 Centralized configuration for all system parameters
 """
+import math
 
 class Config:
     """System-wide configuration"""
@@ -45,6 +46,18 @@ class Config:
     VISION_THROTTLE_MS = 12  # ~80 FPS for vision processing
     
     # ============================================
+    # COMPETITION TRACK PHYSICAL PARAMETERS
+    # ============================================
+    # Pist boyutları (yaklaşık 18x16 metre)
+    TRACK_LENGTH_M = 18.0       # Pist uzunluğu (metre)
+    TRACK_WIDTH_M = 16.0        # Pist genişliği (metre)
+    
+    # Oklüzyon hesaplama değişkenleri
+    OBSTACLE_WIDTH_M = 1.5      # Engelin genişliği (metre) — yarışma günü ölçüp güncelle
+    TARGET_SPEED_MS = 3.0       # Hedefin tahmini hızı (m/s) — yarışma günü gözlemle
+    SAFETY_MULTIPLIER = 1.5     # Güvenlik çarpanı (hesaplanan süreyi 1.5x artır)
+    
+    # ============================================
     # TRACKING STRATEGY (ASAMA 2)
     # ============================================
     TRACKING_MIN_ENGAGEMENT_DISTANCE = 5.0  # meters
@@ -62,3 +75,62 @@ class Config:
     LOG_LEVEL = "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
     LOG_TO_FILE = False
     LOG_FILE_PATH = "logs/kiray.log"
+    
+    # ============================================
+    # COMPUTED: Occlusion Parameters (Auto-calculated)
+    # ============================================
+    @staticmethod
+    def calculate_occlusion_params(obstacle_width_m=None, target_speed_ms=None, 
+                                    camera_fps=None, safety_multiplier=None):
+        """
+        Fiziksel pist parametrelerinden track_buffer ve grace_period hesaplar.
+        
+        Formül:
+            T_hidden = OBSTACLE_WIDTH_M / TARGET_SPEED_MS  (saniye)
+            frames_hidden = T_hidden × CAMERA_FPS
+            track_buffer = ceil(frames_hidden × SAFETY_MULTIPLIER)
+            grace_period = ceil(frames_hidden × 0.6)  (track_buffer'ın %60'ı)
+        
+        Returns:
+            dict: {
+                'occlusion_time_sec': float,    # Hedefin gizli kalma süresi
+                'frames_hidden': float,          # Gizli kalma süresi (frame)
+                'track_buffer': int,             # BoT-SORT track_buffer değeri
+                'grace_period_frames': int,      # TrackingStrategy grace period
+            }
+        """
+        W = obstacle_width_m or Config.OBSTACLE_WIDTH_M
+        V = target_speed_ms or Config.TARGET_SPEED_MS
+        FPS = camera_fps or Config.CAMERA_FPS
+        S = safety_multiplier or Config.SAFETY_MULTIPLIER
+        
+        # Temel hesap
+        occlusion_time_sec = W / V
+        frames_hidden = occlusion_time_sec * FPS
+        
+        # track_buffer: Güvenlik çarpanı ile (hedef yavaşlayabilir, engel daha geniş olabilir)
+        track_buffer = math.ceil(frames_hidden * S)
+        
+        # grace_period: track_buffer'ın %60'ı (coast süresi, tracker zaten ID'yi tutuyor)
+        grace_period_frames = math.ceil(frames_hidden * 0.6)
+        
+        # Minimum güvenlik sınırları
+        track_buffer = max(track_buffer, 30)         # En az 30 frame
+        grace_period_frames = max(grace_period_frames, 15)  # En az 15 frame
+        
+        return {
+            'occlusion_time_sec': round(occlusion_time_sec, 3),
+            'frames_hidden': round(frames_hidden, 1),
+            'track_buffer': track_buffer,
+            'grace_period_frames': grace_period_frames,
+        }
+    
+    @staticmethod
+    def get_track_buffer():
+        """Hesaplanmış track_buffer değerini döndürür."""
+        return Config.calculate_occlusion_params()['track_buffer']
+    
+    @staticmethod
+    def get_grace_period_frames():
+        """Hesaplanmış grace_period değerini döndürür."""
+        return Config.calculate_occlusion_params()['grace_period_frames']
