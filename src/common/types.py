@@ -13,11 +13,11 @@ class TargetType(Enum):
     ALLY_PLANE = "ALLY_PLANE"
     
     # Düşman (Enemy)
-    F16 = "F16"
-    HELICOPTER = "HELICOPTER"
-    ROCKET = "ROCKET"     # Füze
-    UAV = "UAV"           # İHA
-    MINI_UAV = "MINI_UAV" # Mini İHA
+    BALON = "BALON"
+    BALISTIK = "BALISTIK"
+    HELIKOPTER = "HELIKOPTER"
+    SAVAS_UCAGI = "SAVAS_UCAGI"
+    DRONE = "DRONE"
     
     UNKNOWN = "UNKNOWN"
 

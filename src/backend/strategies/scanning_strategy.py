@@ -16,20 +16,20 @@ class ScanningStrategy(BaseStrategy):
         # Hedef Tipine göre Vurulma Mesafeleri (Features.txt ve PDF Bazlı)
         # (Min Metre, Max Metre)
         self.ENGAGEMENT_RULES = {
-            TargetType.F16: (10.0, 15.0),
-            TargetType.HELICOPTER: (5.0, 15.0),
-            TargetType.ROCKET: (5.0, 15.0),
-            TargetType.UAV: (0.0, 15.0),
-            TargetType.MINI_UAV: (0.0, 15.0)
+            TargetType.BALON: (0.0, 15.0),
+            TargetType.BALISTIK: (5.0, 15.0),
+            TargetType.HELIKOPTER: (5.0, 15.0),
+            TargetType.SAVAS_UCAGI: (10.0, 15.0),
+            TargetType.DRONE: (0.0, 15.0)
         }
         
         # Hangi hedeflerin vurulacağı (Dinamik)
         self.enabled_targets = {
-            TargetType.F16, 
-            TargetType.HELICOPTER,
-            TargetType.ROCKET,
-            TargetType.UAV,
-            TargetType.MINI_UAV
+            TargetType.BALON, 
+            TargetType.BALISTIK,
+            TargetType.HELIKOPTER,
+            TargetType.SAVAS_UCAGI,
+            TargetType.DRONE
         }
         
         # --- Workflow Controls ---

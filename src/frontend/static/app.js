@@ -693,6 +693,13 @@ function updateStage3FireMode() {
 
 function manualFire() {
     if (!checkSystemRunning()) return;
+
+    // Atışa yasak bölge kontrolü
+    if (isInFireRestrictedZone()) {
+        addLog('⛔ ATIŞ ENGELLENDİ! Atışa yasak bölgedesiniz.', 'error');
+        return;
+    }
+
     // Backend'e gönder
     if (window.backend && typeof window.backend.manual_fire === 'function') {
         window.backend.manual_fire();
@@ -721,11 +728,11 @@ function saveTargetSettings() {
 
     // Backend'e hedef kurallarını gönder
     const targets = [
-        { type: 'F16', chk: 'chkF16', min: 'minF16', max: 'maxF16' },
-        { type: 'HELICOPTER', chk: 'chkHelicopter', min: 'minHelicopter', max: 'maxHelicopter' },
-        { type: 'ROCKET', chk: 'chkRocket', min: 'minRocket', max: 'maxRocket' },
-        { type: 'UAV', chk: 'chkUAV', min: 'minUAV', max: 'maxUAV' },
-        { type: 'MINI_UAV', chk: 'chkMiniUAV', min: 'minMiniUAV', max: 'maxMiniUAV' }
+        { type: 'BALON', chk: 'chkBalon', min: 'minBalon', max: 'maxBalon' },
+        { type: 'BALISTIK', chk: 'chkBalistik', min: 'minBalistik', max: 'maxBalistik' },
+        { type: 'HELIKOPTER', chk: 'chkHelikopter', min: 'minHelikopter', max: 'maxHelikopter' },
+        { type: 'SAVAS_UCAGI', chk: 'chkSavasUcagi', min: 'minSavasUcagi', max: 'maxSavasUcagi' },
+        { type: 'DRONE', chk: 'chkDrone', min: 'minDrone', max: 'maxDrone' }
     ];
 
     targets.forEach(t => {
@@ -888,12 +895,12 @@ function fire() {
         let totalPoints = 0;
 
         if (stage === 'A1') {
-            // A1 Puanlama: Yakın (0-5km): 5, Orta (5-10km): 10, Uzun (10km+): 20
+            // A1 Puanlama: Yakın (5m): 5, Orta (10m): 10, Uzun (15m): 20
             if (distance <= 5) totalPoints = 5;
             else if (distance <= 10) totalPoints = 10;
             else totalPoints = 20;
 
-            addLog(`🎯 A1 İMHA: ${targetName} (${distance}km) -> +${totalPoints} Puan`, 'success');
+            addLog(`🎯 A1 İMHA: ${targetName} (${distance}m) -> +${totalPoints} Puan`, 'success');
         }
         else if (stage === 'A2') {
             // A2 Puanlama: 1 hedef: 5, 2 hedef: 15, 3 hedef: 30 (tur başına toplam)
@@ -909,10 +916,9 @@ function fire() {
             addLog(`🎯 A2 İMHA: Tur ${currentRound}, Hedef #${window.hitsInRound} -> +${totalPoints} Puan`, 'success');
         }
         else if (stage === 'A3') {
-            // A3 Puanlama: F16: 30, Helikopter/Füze: 15, İHA: 10
-            if (targetName.includes('F16')) totalPoints = 30;
-            else if (targetName.includes('HELİKOPTER') || targetName.includes('FÜZE') || targetName.includes('ROCKET')) totalPoints = 15;
-            else if (targetName.includes('İHA') || targetName.includes('UAV')) totalPoints = 10;
+            // A3 Puanlama
+            if (targetName.includes('SAVAS_UCAGI')) totalPoints = 30;
+            else if (targetName.includes('HELIKOPTER') || targetName.includes('BALISTIK')) totalPoints = 15;
             else totalPoints = 10;
 
             addLog(`🎯 A3 İMHA: ${targetName} -> +${totalPoints} Puan`, 'success');
@@ -1127,6 +1133,12 @@ function stopMovement() {
 
 
 function fireWeapon() {
+    // 0. ATIŞA YASAK BÖLGE KONTROLÜ (EN ÖNCELİKLİ)
+    if (isInFireRestrictedZone()) {
+        addLog('⛔ ATIŞ ENGELLENDİ! Atışa yasak bölgedesiniz.', 'error');
+        return;
+    }
+
     // 1. Otonom moddayken manuel ateşleme kontrolü
     const modeVal = document.getElementById('systemModeDisplay') || document.getElementById('fireModeValue');
     if (modeVal && modeVal.textContent === 'OTONOM') {
@@ -1223,6 +1235,62 @@ function saveMinDistance() {
     btn.innerHTML = '✅';
     setTimeout(() => {
         btn.innerHTML = originalText;
+    }, 1500);
+}
+
+// ============================================
+// YASAK BÖLGE KAYDETME FONKSİYONLARI
+// ============================================
+
+function saveMovementRestriction() {
+    const settings = {
+        active: document.getElementById('chkMoveRestrictionActive').checked,
+        minPan: parseFloat(document.getElementById('moveRestMinPan').value),
+        maxPan: parseFloat(document.getElementById('moveRestMaxPan').value),
+        minTilt: parseFloat(document.getElementById('moveRestMinTilt').value),
+        maxTilt: parseFloat(document.getElementById('moveRestMaxTilt').value)
+    };
+
+    if (window.backend && typeof window.backend.set_movement_restriction === 'function') {
+        window.backend.set_movement_restriction(JSON.stringify(settings));
+    }
+
+    addLog(`🚫 Harekete Yasak Bölge ${settings.active ? 'AKTİF' : 'PASİF'} — Pan: ${settings.minPan}° / ${settings.maxPan}°, Tilt: ${settings.minTilt}° / ${settings.maxTilt}°`, settings.active ? 'warning' : 'info');
+
+    // Görsel geri bildirim
+    const btn = event.target;
+    const originalText = btn.textContent;
+    btn.textContent = '✅ KAYDEDİLDİ';
+    btn.style.background = 'var(--color-success)';
+    setTimeout(() => {
+        btn.textContent = originalText;
+        btn.style.background = '';
+    }, 1500);
+}
+
+function saveFireRestriction() {
+    const settings = {
+        active: document.getElementById('chkFireRestrictionActive').checked,
+        minPan: parseFloat(document.getElementById('fireRestMinPan').value),
+        maxPan: parseFloat(document.getElementById('fireRestMaxPan').value),
+        minTilt: parseFloat(document.getElementById('fireRestMinTilt').value),
+        maxTilt: parseFloat(document.getElementById('fireRestMaxTilt').value)
+    };
+
+    if (window.backend && typeof window.backend.set_fire_restriction === 'function') {
+        window.backend.set_fire_restriction(JSON.stringify(settings));
+    }
+
+    addLog(`🎯 Atışa Yasak Bölge ${settings.active ? 'AKTİF' : 'PASİF'} — Pan: ${settings.minPan}° / ${settings.maxPan}°, Tilt: ${settings.minTilt}° / ${settings.maxTilt}°`, settings.active ? 'warning' : 'info');
+
+    // Görsel geri bildirim
+    const btn = event.target;
+    const originalText = btn.textContent;
+    btn.textContent = '✅ KAYDEDİLDİ';
+    btn.style.background = 'var(--color-success)';
+    setTimeout(() => {
+        btn.textContent = originalText;
+        btn.style.background = '';
     }, 1500);
 }
 
@@ -1402,6 +1470,9 @@ function setCameraActiveInternal(active) {
 }
 
 // Function to update telemetry (pan, tilt, distance) from backend
+// Track fire restricted zone state to avoid log spam
+let _wasInFireRestrictedZone = false;
+
 window.updateTelemetry = function (az, el, dist) {
     updateHUD({
         pan: az.toFixed(1),
@@ -1410,12 +1481,88 @@ window.updateTelemetry = function (az, el, dist) {
     });
     panAngle = az;
     tiltAngle = el;
+
+    // Atışa yasak bölge kontrolü
+    checkFireRestrictedZone(az, el);
 };
+
+/**
+ * Frontend tarafında atışa yasak bölge kontrolü.
+ * UI'daki fire restriction ayarlarını okur ve mevcut açıya göre uyarı gösterir.
+ */
+function checkFireRestrictedZone(az, el) {
+    const overlay = document.getElementById('fireRestrictedOverlay');
+    const detail = document.getElementById('fireRestrictedDetail');
+    if (!overlay) return;
+
+    // Checkbox aktif mi kontrol et
+    const chk = document.getElementById('chkFireRestrictionActive');
+    if (!chk || !chk.checked) {
+        // Yasak bölge pasif — uyarıyı kaldır
+        overlay.classList.remove('active');
+        if (_wasInFireRestrictedZone) {
+            _wasInFireRestrictedZone = false;
+        }
+        return;
+    }
+
+    // UI'dan sınır değerlerini oku
+    const minPan = parseFloat(document.getElementById('fireRestMinPan').value) || -30;
+    const maxPan = parseFloat(document.getElementById('fireRestMaxPan').value) || 30;
+    const minTilt = parseFloat(document.getElementById('fireRestMinTilt').value) || -5;
+    const maxTilt = parseFloat(document.getElementById('fireRestMaxTilt').value) || 30;
+
+    // Backend mantığı ile aynı: izin verilen aralık dışındaysa yasak
+    const isRestricted = (az < minPan || az > maxPan || el < minTilt || el > maxTilt);
+
+    if (isRestricted) {
+        overlay.classList.add('active');
+        if (detail) {
+            detail.textContent = `Az: ${az.toFixed(1)}° | El: ${el.toFixed(1)}°`;
+        }
+        // İlk girişte log bas (spam'i önlemek için)
+        if (!_wasInFireRestrictedZone) {
+            _wasInFireRestrictedZone = true;
+            addLog(`⛔ ATIŞA YASAK BÖLGE! Az: ${az.toFixed(1)}°, El: ${el.toFixed(1)}°`, 'error');
+        }
+    } else {
+        overlay.classList.remove('active');
+        if (_wasInFireRestrictedZone) {
+            _wasInFireRestrictedZone = false;
+            addLog(`✅ Atışa yasak bölgeden çıkıldı. Az: ${az.toFixed(1)}°, El: ${el.toFixed(1)}°`, 'success');
+        }
+    }
+}
+
+/**
+ * Mevcut açı atışa yasak bölgede mi? (Tüm ateş fonksiyonları tarafından kullanılır)
+ * Backend ile aynı mantık: izin verilen aralık dışı = yasak
+ */
+function isInFireRestrictedZone() {
+    const chk = document.getElementById('chkFireRestrictionActive');
+    if (!chk || !chk.checked) return false;
+
+    const minPan = parseFloat(document.getElementById('fireRestMinPan').value) || -30;
+    const maxPan = parseFloat(document.getElementById('fireRestMaxPan').value) || 30;
+    const minTilt = parseFloat(document.getElementById('fireRestMinTilt').value) || -5;
+    const maxTilt = parseFloat(document.getElementById('fireRestMaxTilt').value) || 30;
+
+    const az = panAngle;
+    const el = tiltAngle;
+
+    return (az < minPan || az > maxPan || el < minTilt || el > maxTilt);
+}
 
 
 // Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
+let clearCanvasTimeout; // Temizleme sayacı
+
+// Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
 window.updateDetections = function (detections) {
-    // 1. Draw Overlays with Canvas 2D API (donanım hızlandırmalı)
+    // 1. Yeni veri geldi, sayacı durdur!
+    clearTimeout(clearCanvasTimeout);
+
+    // 2. Çizim İşlemleri (Orijinal Kod)
     let canvas = document.getElementById('detectionCanvas');
     if (!canvas) {
         const cameraFeed = document.querySelector('.camera-feed');
@@ -1428,11 +1575,11 @@ window.updateDetections = function (detections) {
     }
 
     if (canvas) {
-        // Canvas boyutunu container'a eşitle (HiDPI desteği ile)
         const rect = canvas.getBoundingClientRect();
         const dpr = window.devicePixelRatio || 1;
         const targetW = Math.round(rect.width * dpr);
         const targetH = Math.round(rect.height * dpr);
+        
         if (canvas.width !== targetW || canvas.height !== targetH) {
             canvas.width = targetW;
             canvas.height = targetH;
@@ -1440,84 +1587,85 @@ window.updateDetections = function (detections) {
 
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        
+        // Ekranı her halükarda temizle
         ctx.clearRect(0, 0, rect.width, rect.height);
 
-        const cw = rect.width;
-        const ch = rect.height;
+        // Sadece liste doluysa çizime başla
+        if (detections && detections.length > 0) {
+            const cw = rect.width;
+            const ch = rect.height;
 
-        detections.forEach(det => {
-            const [nx1, ny1, nx2, ny2] = det.bbox;
+            detections.forEach(det => {
+                const [nx1, ny1, nx2, ny2] = det.bbox;
 
-            const x = nx1 * cw;
-            const y = ny1 * ch;
-            const w = (nx2 - nx1) * cw;
-            const h = (ny2 - ny1) * ch;
+                const x = nx1 * cw;
+                const y = ny1 * ch;
+                const w = (nx2 - nx1) * cw;
+                const h = (ny2 - ny1) * ch;
 
-            // Renk belirleme
-            let color = '#FFFF00'; // unknown
-            let shadowColor = 'rgba(255,255,0,0.5)';
-            if (det.class_name === 'F16' || det.class_name === 'HELICOPTER') {
-                color = '#FF3B3B';
-                shadowColor = 'rgba(255,59,59,0.5)';
-            } else if (det.class_name === 'ALLY_PLANE') {
-                color = '#00FF00';
-                shadowColor = 'rgba(0,255,0,0.5)';
-            }
+                let color = '#FFFF00'; 
+                let shadowColor = 'rgba(255,255,0,0.5)';
+                if (det.class_name === 'SAVAS_UCAGI' || det.class_name === 'HELIKOPTER') {
+                    color = '#FF3B3B';
+                    shadowColor = 'rgba(255,59,59,0.5)';
+                } else if (det.class_name === 'ALLY_PLANE') {
+                    color = '#00FF00';
+                    shadowColor = 'rgba(0,255,0,0.5)';
+                }
 
-            // Bounding box çiz
-            ctx.strokeStyle = color;
-            ctx.lineWidth = 2;
-            ctx.shadowColor = shadowColor;
-            ctx.shadowBlur = 10;
-            ctx.strokeRect(x, y, w, h);
-            ctx.shadowBlur = 0;
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.shadowColor = shadowColor;
+                ctx.shadowBlur = 10;
+                ctx.strokeRect(x, y, w, h);
+                ctx.shadowBlur = 0;
 
-            // Label çiz
-            const trackIdText = det.id >= 0 ? 'ID:' + det.id + ' ' : '';
-            const labelText = trackIdText + det.class_name + ' (' + (det.confidence * 100).toFixed(0) + '%)';
+                const trackIdText = det.id >= 0 ? 'ID:' + det.id + ' ' : '';
+                const labelText = trackIdText + det.class_name + ' (' + (det.confidence * 100).toFixed(0) + '%)';
 
-            ctx.font = 'bold 11px Arial';
-            const textWidth = ctx.measureText(labelText).width;
-            const labelH = 16;
-            const labelX = x;
-            const labelY = y - labelH;
+                ctx.font = 'bold 11px Arial';
+                const textWidth = ctx.measureText(labelText).width;
+                const labelH = 16;
+                const labelX = x;
+                const labelY = y - labelH;
 
-            // Label arka plan
-            ctx.fillStyle = color;
-            ctx.fillRect(labelX, labelY, textWidth + 12, labelH);
+                ctx.fillStyle = color;
+                ctx.fillRect(labelX, labelY, textWidth + 12, labelH);
 
-            // Label metin
-            ctx.fillStyle = '#000000';
-            ctx.fillText(labelText, labelX + 6, labelY + 12);
-        });
+                ctx.fillStyle = '#000000';
+                ctx.fillText(labelText, labelX + 6, labelY + 12);
+            });
+        }
     }
 
-    // 2. Update Side Panel List
+    // 3. Yan Paneli Güncelleme (Orijinal Kod)
     const targetListContent = document.querySelector('.target-list-content');
     if (targetListContent) {
         targetListContent.innerHTML = '';
-
-        // Update badge count
+        const currentCount = (detections && detections.length) ? detections.length : 0;
+        
         const badge = document.getElementById('targetCountBadge');
-        if (badge) badge.textContent = detections.length;
+        if (badge) badge.textContent = currentCount;
 
-        if (detections.length === 0) {
+        if (currentCount === 0) {
             targetListContent.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
         } else {
             detections.forEach(det => {
                 const card = document.createElement('div');
-                let isEnemy = (det.class_name === 'F16' || det.class_name === 'HELICOPTER' || det.class_name === 'ROCKET' || det.class_name === 'UAV');
-                let isFriend = (det.class_name === 'ALLY_PLANE');
+                let isEnemy = (det.class_name !== 'ALLY_PLANE' && det.class_name !== 'UNKNOWN');
 
-                card.className = `target-card ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}`;
-                card.onclick = function () { selectTargetWithBackend(det.id || 0); }; // Assuming ID logic
+                let icon = '🎯';
+                if (det.class_name === 'ALLY_PLANE') icon = '🔵';
+                else if (det.class_name === 'UNKNOWN') icon = '❓';
+                else if (det.class_name === 'SAVAS_UCAGI') icon = '✈️';
+                else if (det.class_name === 'HELIKOPTER') icon = '🚁';
+                else if (det.class_name === 'BALISTIK') icon = '🚀';
+                else if (det.class_name === 'BALON') icon = '🎈';
+                else icon = '🛩️';
 
-                // Icon mapping
-                let icon = '❓';
-                if (det.class_name === 'F16') icon = '✈️';
-                else if (det.class_name === 'HELICOPTER') icon = '🚁';
-                else if (det.class_name === 'ROCKET') icon = '🚀';
-                else if (det.class_name === 'UAV') icon = '🛸';
+                card.className = `target-card ${isEnemy ? 'enemy' : (det.class_name === 'ALLY_PLANE' ? 'friendly' : '')}`;
+                card.onclick = function () { selectTargetWithBackend(det.id || 0); }; 
 
                 card.innerHTML = `
                             <div class="target-card-header">
@@ -1542,6 +1690,23 @@ window.updateDetections = function (detections) {
             });
         }
     }
+
+    // 4. ZAMANLAYICI (TIMEOUT): Eğer 500ms yeni veri gelmezse ekranı zorla temizle!
+    clearCanvasTimeout = setTimeout(() => {
+        let currentCanvas = document.getElementById('detectionCanvas');
+        if (currentCanvas) {
+            const ctx = currentCanvas.getContext('2d');
+            ctx.clearRect(0, 0, currentCanvas.width, currentCanvas.height);
+        }
+        
+        const sidePanel = document.querySelector('.target-list-content');
+        if (sidePanel) {
+            sidePanel.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
+        }
+        const badgeElement = document.getElementById('targetCountBadge');
+        if (badgeElement) badgeElement.textContent = '0';
+        
+    }, 150); 
 };
 
 // ============================================
@@ -1577,6 +1742,13 @@ function selectTargetWithBackend(targetId) {
 function fireWeaponWithBackend() {
     // Call the existing fireWeapon which is already patched to call backend
     if (!checkSystemRunning()) return;
+
+    // Atışa yasak bölge kontrolü — backend'e komut bile göndermiyoruz
+    if (isInFireRestrictedZone()) {
+        addLog('⛔ ATIŞ ENGELLENDİ! Atışa yasak bölgedesiniz.', 'error');
+        return;
+    }
+
     fireWeapon();
     if (window.backend && typeof window.backend.fire === 'function') {
         window.backend.fire();
