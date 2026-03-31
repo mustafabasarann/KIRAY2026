@@ -1,0 +1,33 @@
+[project]
+name = "kiray2026"
+version = "1.0.0"
+description = "KIRAY2026 Autonomous Pan-Tilt Air Defense System — TEKNOFEST Celikubbe Competition"
+requires-python = ">=3.11"
+
+dependencies = [
+    "PySide6==6.10.1",
+    "opencv-python==4.13.0.90",
+    "ultralytics==8.4.7",
+    "pyserial==3.5",
+    "numpy==2.2.6",
+    "torch==2.9.1",
+    "torchvision==0.24.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]  # Line too long — PID formülleri uzun olabiliyor
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_return_any = true

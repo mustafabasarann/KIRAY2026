@@ -1,10 +1,19 @@
+"""
+KIRAY2026 - Application Entry Point
+====================================
+Uygulamayı başlatmak için:
+    python -m src.app
+"""
+
 import sys
 import os
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt
 
-# Ensure src is in python path
-sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
+# Proje root'unu Python path'e ekle (src/ paketinin üst dizini)
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
 
 from src.frontend.web_main_window import WebMainWindow
 

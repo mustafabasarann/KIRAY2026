@@ -110,7 +110,7 @@ class WebMainWindow(QMainWindow):
         
         # index.html dosyasının yolunu bul
         frontend_dir = os.path.dirname(os.path.abspath(__file__))
-        index_path = os.path.join(frontend_dir, 'index.html')
+        index_path = os.path.join(frontend_dir, 'static', 'index.html')
         
         if os.path.exists(index_path):
             self.web_view.setUrl(QUrl.fromLocalFile(index_path))

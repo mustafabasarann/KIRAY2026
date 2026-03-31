@@ -49,9 +49,10 @@ class CameraVisionProvider(IVisionProvider):
         
         # --- MODEL YÜKLEME ---
         try:
-            # Dosya yolunu dinamik olarak buluyoruz (src/vision/best.pt)
-            current_dir = os.path.dirname(os.path.abspath(__file__))
-            model_path = os.path.join(current_dir, 'best.pt')
+            # Dosya yolunu Config üzerinden dinamik olarak buluyoruz
+            # PROJECT_ROOT: src/vision/camera_vision.py -> src/vision -> src -> KIRAY2026
+            project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            model_path = os.path.join(project_root, Config.YOLO_MODEL_PATH)
             
             if not os.path.exists(model_path):
                 print(f"UYARI: Model dosyası bulunamadı: {model_path}")
@@ -112,7 +113,8 @@ class CameraVisionProvider(IVisionProvider):
         print(f"{'='*60}")
         
         # Runtime'da YAML dosyası üret
-        config_dir = os.path.dirname(os.path.abspath(__file__))
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        config_dir = os.path.join(project_root, 'config')
         generated_config_path = os.path.join(config_dir, 'botsort_generated.yaml')
         
         yaml_content = f"""# KIRAY2026 - Auto-Generated BoT-SORT Config
