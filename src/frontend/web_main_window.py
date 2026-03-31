@@ -30,7 +30,7 @@ class WebMainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("KIRAY 2026 - Hava Savunma Sistemi")
         self.resize(1400, 900)
-        self.showFullScreen()
+        self.show()  # Windowed mode (showFullScreen() yerine)
 
         
         # 1. Initialize System Components
@@ -65,11 +65,10 @@ class WebMainWindow(QMainWindow):
         self.telemetry_timer.timeout.connect(self._send_telemetry_to_js)
         self.telemetry_timer.start(100)
         
-        # 9. MJPEG stream URL'ini JS'e gönder (sayfa yüklendikten sonra)
-        self._mjpeg_init_timer = QTimer()
-        self._mjpeg_init_timer.setSingleShot(True)
-        self._mjpeg_init_timer.timeout.connect(self._init_mjpeg_in_js)
-        self._mjpeg_init_timer.start(2000)  # 2 saniye sonra (sayfa yüklenme süresi)
+        # 9. MJPEG stream URL'ini JS'e gönder (sayfa YÜKLENDIKTEN sonra)
+        # ÖNCEKİ: 2s sabit timer → race condition (sayfa yüklenmeden JS çağrılıyordu)
+        # YENİ: loadFinished sinyali → sayfa kesinlikle hazır olduğunda çağrılır
+        self.web_view.loadFinished.connect(self._on_page_loaded)
 
         # 10. Start camera
         try:
@@ -127,6 +126,15 @@ class WebMainWindow(QMainWindow):
         self.web_view.page().setWebChannel(self.channel)
         print("[WebMainWindow] QWebChannel kuruldu.")
     
+    def _on_page_loaded(self, ok: bool):
+        """Sayfa yüklendikten sonra MJPEG stream başlat."""
+        if ok:
+            print("[WebMainWindow] ✅ Sayfa yüklendi, MJPEG stream başlatılıyor...")
+            # Kısa gecikme: QWebChannel ve app.js'in tamamen initialize olmasını bekle
+            QTimer.singleShot(500, self._init_mjpeg_in_js)
+        else:
+            print("[WebMainWindow] ❌ HATA: Sayfa yüklenemedi!")
+
     def _init_mjpeg_in_js(self):
         """MJPEG stream URL'ini JavaScript'e gönder."""
         port = Config.MJPEG_PORT
