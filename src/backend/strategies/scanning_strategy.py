@@ -1,6 +1,7 @@
 from typing import List, Tuple, Optional
 from ...common.types import Detection, SystemState, TargetType
 from .base_strategy import BaseStrategy
+from ...config import Config
 
 class ScanningStrategy(BaseStrategy):
     """
@@ -130,14 +131,18 @@ class ScanningStrategy(BaseStrategy):
         if abs(dx) < 20: dx = 0
         if abs(dy) < 20: dy = 0
         
-        # Hız hesapla (Basit oransal)
-        kp = 0.05
+        # Hız hesapla (Oransal P-kontrol)
+        # kp: 1 piksel hata = MAX_SPEED / (frame_w/2) steps/s
+        # Örnek: 1500 / 480 ≈ 3.1 → frame kenarında tam max hız
+        MAX_SPEED = Config.SCANNING_MAX_SPEED  # 1500 steps/s
+        half_w = frame_w / 2
+        kp = MAX_SPEED / half_w if half_w > 0 else 3.0
         az_speed = dx * kp
         el_speed = dy * kp * -1
         
         # Sınırla
-        az_speed = max(-1.0, min(1.0, az_speed))
-        el_speed = max(-1.0, min(1.0, el_speed))
+        az_speed = max(-MAX_SPEED, min(MAX_SPEED, az_speed))
+        el_speed = max(-MAX_SPEED, min(MAX_SPEED, el_speed))
 
         # 5. Ateşleme Kontrolü
         should_fire = False

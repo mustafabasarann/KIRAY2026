@@ -44,48 +44,70 @@ class CameraVisionProvider(IVisionProvider):
         # runtime'da üretilen botsort YAML dosyası
         self._tracker_config = self._generate_tracker_config()
         
-        # GPU/CPU ayarı (Mac için MPS desteği)
-        self._device = self._detect_device()
-        
         # --- MODEL YÜKLEME ---
         try:
             # Dosya yolunu Config üzerinden dinamik olarak buluyoruz
             # PROJECT_ROOT: src/vision/camera_vision.py -> src/vision -> src -> KIRAY2026
             project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-            model_path = os.path.join(project_root, Config.YOLO_MODEL_PATH)
             
-            if not os.path.exists(model_path):
-                print(f"UYARI: Model dosyası bulunamadı: {model_path}")
+            # Öncelik: .engine (TensorRT, en hızlı) > .onnx > config'deki yol
+            engine_path = os.path.join(project_root, "src", "vision", "best.engine")
+            onnx_path   = os.path.join(project_root, "src", "vision", "best.onnx")
+            config_path = os.path.join(project_root, Config.YOLO_MODEL_PATH)
+            
+            if os.path.exists(engine_path):
+                model_path = engine_path
+            elif os.path.exists(onnx_path):
+                model_path = onnx_path
+            elif os.path.exists(config_path):
+                model_path = config_path
+            else:
+                model_path = None
+            
+            if model_path is None:
+                print("UYARI: Hiçbir model dosyası bulunamadı!")
+                print(f"  Aranan: {engine_path}")
+                print(f"  Aranan: {onnx_path}")
+                print(f"  Aranan: {config_path}")
                 print("Model olmadan çalışıyor (tespit yapılamayacak)")
                 self.model = None
+                self._use_half = False
+                self._device = 'cpu'
             else:
                 print(f"Model yükleniyor: {model_path}")
                 self.model = YOLO(model_path)
                 
-                # --- PERFORMANS AYARI 1: GPU KULLANIMI (Mac için MPS) ---
+                # --- PERFORMANS AYARI 1: GPU KULLANIMI ---
+                # FP16 (half): CUDA'da %30-50 hız artışı. MPS/CPU'da otomatik devre dışı.
+                _use_half = Config.YOLO_HALF_PRECISION
                 try:
                     if torch.backends.mps.is_available():
                         # Apple Silicon (M1/M2/M3) GPU desteği
                         self.model.to('mps')
                         self._device = 'mps'
+                        _use_half = False  # MPS FP16 desteklemez
                         print("✅ Model Apple Metal (GPU) üzerinde çalışıyor - ÇOK HIZLI!")
                     elif torch.cuda.is_available():
                         # NVIDIA GPU desteği
                         self.model.to('cuda')
                         self._device = 'cuda'
-                        print("✅ Model NVIDIA GPU üzerinde çalışıyor - HIZLI!")
+                        print(f"✅ Model NVIDIA GPU üzerinde çalışıyor - HIZLI! FP16={'AÇIK' if _use_half else 'KAPALI'}")
                     else:
                         self._device = 'cpu'
+                        _use_half = False  # CPU FP16 desteklemez
                         print("⚠️  Model CPU üzerinde çalışıyor (Yavaş olabilir)")
                 except Exception as gpu_error:
                     print(f"⚠️  GPU ayarı hatası, CPU kullanılıyor: {gpu_error}")
                     self._device = 'cpu'
+                    _use_half = False
                 
-                print("Model başarıyla yüklendi.")
+                self._use_half = _use_half
+                print(f"Model başarıyla yüklendi. Cihaz={self._device}, FP16={self._use_half}")
         except Exception as e:
             print(f"MODEL YÜKLEME HATASI: {e}")
             self.model = None
             self._device = 'cpu'
+            self._use_half = False
     
     def _generate_tracker_config(self) -> str:
         """
@@ -275,7 +297,7 @@ model: auto
                     tracker=self._tracker_config,  # BoT-SORT (oklüzyon-dirençli, GMC aktif)
                     imgsz=self._imgsz,  # 640x640 (YOLOv8 optimal)
                     device=self._device,  # Otomatik tespit edilen cihaz
-                    half=False,  # FP16 (MPS'de bazen sorun çıkarabilir, gerekirse True yap)
+                    half=self._use_half,  # FP16: Config.YOLO_HALF_PRECISION (CUDA'da açık)
                     conf=0.05,   # Tracker'ın low-score recovery'si için düşük tutuyoruz
                 )
             else:
@@ -284,7 +306,7 @@ model: auto
                     verbose=False, 
                     imgsz=self._imgsz,
                     device=self._device,
-                    half=False,
+                    half=self._use_half,  # FP16: Config.YOLO_HALF_PRECISION
                     conf=Config.YOLO_CONF_THRESHOLD,
                 )
             

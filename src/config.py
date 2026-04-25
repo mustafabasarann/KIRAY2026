@@ -32,10 +32,12 @@ class Config:
     # ============================================
     # VISION SYSTEM
     # ============================================
-    YOLO_MODEL_PATH = "models/best.pt"
+    # Model yolu: src/vision/ altındaki derlenmiş dosyalar kullanılır.
+    # Öncelik: .engine (TensorRT, en hızlı) > .onnx > .pt
+    YOLO_MODEL_PATH = os.getenv("YOLO_MODEL_PATH", "src/vision/best.onnx")
     YOLO_CONF_THRESHOLD = float(os.getenv("YOLO_CONF_THRESHOLD", 0.5))  # Confidence threshold (0.0 - 1.0)
     YOLO_DEVICE = os.getenv("YOLO_DEVICE", "auto")  # "auto", "cpu", "cuda", "mps"
-    YOLO_HALF_PRECISION = True  # FP16: CUDA GPU'da ~%30-50 hız artışı (CPU'da otomatik kapatılır)
+    YOLO_HALF_PRECISION = os.getenv("YOLO_HALF_PRECISION", "true").lower() == "true"  # FP16: CUDA'da ~%30-50 hız artışı
     
     CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", 0))  # Default camera index
     CAMERA_WIDTH = int(os.getenv("CAMERA_WIDTH", 960))
