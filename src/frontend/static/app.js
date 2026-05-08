@@ -766,26 +766,29 @@ function saveTargetSettings() {
 // HUD Güncelleme Fonksiyonları (Backend'den veri geldiğinde kullanılacak)
 function updateHUD(data) {
     if (data.distance !== undefined) {
-        // HC-SR04 sensörü -1.0 döndürebilir (menzil dışı)
+        // TF02 Pro LiDAR — geçersiz/bağlantı yok: 0 veya negatif
         const distValue = parseFloat(data.distance);
         let displayText = '';
 
-        if (distValue < 0) {
-            displayText = 'MENZIL DIŞI';
-            document.getElementById('hudDistance').textContent = 'Menzil Dışı';
+        if (distValue <= 0) {
+            displayText = 'LiDAR YOK';
+            document.getElementById('hudDistance').textContent = 'LiDAR Yok';
             document.getElementById('headerDistance').textContent = displayText;
             document.getElementById('headerDistance').style.color = 'var(--color-critical)';
         } else {
             displayText = distValue.toFixed(2) + ' m';
             document.getElementById('hudDistance').textContent = distValue.toFixed(1) + 'm';
             document.getElementById('headerDistance').textContent = displayText;
-            // Renk kodlama: Yakın = Kırmızı, Orta = Sarı, Uzak = Yeşil
-            if (distValue < 0.5) {
+            // Renk kodlama (şartname mesafe aralıklarına göre):
+            // < 5m  → Çok yakın / angajman dışı → Kırmızı
+            // 5-15m → Angajman penceresi         → Yeşil
+            // > 15m → Çok uzak / angajman dışı  → Sarı
+            if (distValue < 5.0) {
                 document.getElementById('headerDistance').style.color = 'var(--color-critical)';
-            } else if (distValue < 1.0) {
-                document.getElementById('headerDistance').style.color = 'var(--color-warning)';
-            } else {
+            } else if (distValue <= 15.0) {
                 document.getElementById('headerDistance').style.color = 'var(--neon-green)';
+            } else {
+                document.getElementById('headerDistance').style.color = 'var(--color-warning)';
             }
         }
     }
