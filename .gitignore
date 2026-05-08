@@ -32,3 +32,9 @@ logs/*.log
 
 # Environment
 .env
+
+# Geçici analiz / çıktı dosyaları (git'e gitmemeli)
+otr_full.txt
+teklif_full.txt
+sartname_mesafe.txt
+scripts/extract_ktr.py

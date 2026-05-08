@@ -18,8 +18,13 @@ class TrackingStrategy(BaseStrategy):
     """
     def __init__(self):
         self.locked_target_id: Optional[int] = None
-        self.MIN_ENGAGEMENT_DISTANCE = 5.0 # Varsayılan, kod içinden değiştirilebilir
-        self.DEADZONE_PX = 40 # Piksel cinsinden olu bolge (Titreme onleyici)
+
+        # Angajman mesafe penceresi — yarışma günü .env'den güncellenir
+        # ASAMA 2: Tüm hedefler düşman, 5-15m arası ateş (şartname gereği)
+        self.MIN_ENGAGEMENT_DISTANCE = Config.TRACKING_MIN_ENGAGEMENT_DISTANCE
+        self.MAX_ENGAGEMENT_DISTANCE = Config.TRACKING_MAX_ENGAGEMENT_DISTANCE
+
+        self.DEADZONE_PX = 40  # Piksel cinsinden ölü bölge (titreme önleyici)
         
         # --- OCCLUSION GRACE PERIOD ---
         # Config'deki fiziksel parametrelerden otomatik hesaplanır
@@ -169,5 +174,14 @@ class TrackingStrategy(BaseStrategy):
         return az_speed, el_speed
 
     def _should_fire(self, distance: float) -> bool:
-        # Kural: Belirlenen mesafeden büyükse vur
-        return distance > self.MIN_ENGAGEMENT_DISTANCE
+        """
+        Angajman mesafe penceresi kontrolü.
+        Şartname gereği:
+          - 0 veya negatif mesafe  → LiDAR geçersiz veri, ateş etme
+          - distance < MIN_DIST    → Çok yakın, ateş etme (güvenlik)
+          - MIN_DIST <= distance <= MAX_DIST → Angajman penceresi, ateş
+          - distance > MAX_DIST    → Çok uzak, ateş etme
+        """
+        if distance <= 0:
+            return False  # Geçersiz LiDAR ölçümü
+        return self.MIN_ENGAGEMENT_DISTANCE <= distance <= self.MAX_ENGAGEMENT_DISTANCE

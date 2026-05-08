@@ -70,7 +70,10 @@ class Config:
     # ============================================
     # TRACKING STRATEGY (ASAMA 2)
     # ============================================
-    TRACKING_MIN_ENGAGEMENT_DISTANCE = 5.0  # meters
+    # Angajman mesafe penceresi — şartname: F16=10-15m, Heli/Füze=5-15m, İHA=0-15m
+    # Genel kural olarak ASAMA 2'de tüm hedefler düşman sayılır, 5-15m arası ateş
+    TRACKING_MIN_ENGAGEMENT_DISTANCE = float(os.getenv("TRACKING_MIN_DIST", 5.0))
+    TRACKING_MAX_ENGAGEMENT_DISTANCE = float(os.getenv("TRACKING_MAX_DIST", 15.0))
     TRACKING_MAX_SPEED = 2000.0  # steps/s for tracking
     
     # ============================================
