@@ -124,8 +124,14 @@ class ScanningStrategy(BaseStrategy):
         frame_w, frame_h = target.frame_size
         FRAME_CX = frame_w / 2
         FRAME_CY = frame_h / 2
+        
+        # H-02 FIX: Y-OFFSET — balon nişan kaydırması (tracking_strategy ile aynı mantık)
+        bbox_h = target.bbox[3] - target.bbox[1]
+        y_ratio = Config.Y_OFFSET_RATIOS.get(target.class_name.value, 0.0)
+        aim_cy = target.center[1] + (bbox_h * y_ratio)
+        
         dx = target.center[0] - FRAME_CX
-        dy = target.center[1] - FRAME_CY
+        dy = aim_cy - FRAME_CY
         
         # Deadzone
         if abs(dx) < 20: dx = 0
@@ -149,11 +155,12 @@ class ScanningStrategy(BaseStrategy):
         dist = state.distance_measure
         
         # Sadece hedefe hizalıysak mesafeye bak (Deadzone içinde)
-        if dx == 0 and dy == 0:
+        # H-06 FIX: conf < FIRE_CONF_THRESHOLD ise ateş kilidi (KTR gereği)
+        if dx == 0 and dy == 0 and target.confidence >= Config.FIRE_CONF_THRESHOLD:
             min_dist, max_dist = self.ENGAGEMENT_RULES.get(target.class_name, (999, 999))
             
-            # Mesafe kuralı
-            if min_dist <= dist <= max_dist:
+            # Mesafe kuralı (dist <= 0 → geçersiz LiDAR, ateş yok)
+            if dist > 0 and min_dist <= dist <= max_dist:
                 if self.is_auto_fire:
                     should_fire = True
 

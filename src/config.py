@@ -28,6 +28,9 @@ class Config:
     # ============================================
     MAX_MANUAL_SPEED = 4000.0  # steps/second (must match Arduino setMaxSpeed)
     MIN_MANUAL_SPEED = -4000.0  # steps/second
+    # Adım <-> Derece dönüşümü (16000 adım/tur / 360° = 44.44)
+    # Firmware MTR komutundaki 44.44 çarpanı ile aynı kaynak
+    STEPS_PER_DEGREE = float(os.getenv("STEPS_PER_DEGREE", 44.44))
     
     # ============================================
     # VISION SYSTEM
@@ -36,6 +39,10 @@ class Config:
     # Öncelik: .engine (TensorRT, en hızlı) > .onnx > .pt
     YOLO_MODEL_PATH = os.getenv("YOLO_MODEL_PATH", "src/vision/best.onnx")
     YOLO_CONF_THRESHOLD = float(os.getenv("YOLO_CONF_THRESHOLD", 0.5))  # Confidence threshold (0.0 - 1.0)
+    # KTR gereği: bu skorun altındaki tespitlere ATEŞ engellenir (tespit/takip devam eder)
+    FIRE_CONF_THRESHOLD = float(os.getenv("FIRE_CONF_THRESHOLD", 0.7))
+    # Ateş komutları arası minimum süre (saniye) — FIRE spam önleyici
+    FIRE_COOLDOWN_S = float(os.getenv("FIRE_COOLDOWN_S", 0.5))
     YOLO_DEVICE = os.getenv("YOLO_DEVICE", "auto")  # "auto", "cpu", "cuda", "mps"
     YOLO_HALF_PRECISION = os.getenv("YOLO_HALF_PRECISION", "true").lower() == "true"  # FP16: CUDA'da ~%30-50 hız artışı
     
@@ -75,6 +82,22 @@ class Config:
     TRACKING_MIN_ENGAGEMENT_DISTANCE = float(os.getenv("TRACKING_MIN_DIST", 5.0))
     TRACKING_MAX_ENGAGEMENT_DISTANCE = float(os.getenv("TRACKING_MAX_DIST", 15.0))
     TRACKING_MAX_SPEED = 2000.0  # steps/s for tracking
+    
+    # ============================================
+    # Y-OFFSET: Balon nişan kaydırması (KTR özgünlük maddesi)
+    # ============================================
+    # Nişan noktası = bbox merkezi + (oran × bbox yüksekliği) AŞAĞI kaydırılır.
+    # Balon maket gövdesinin altında asılı olduğu için pozitif oran = aşağı nişan.
+    # Simülasyonda/sahada kalibre edilecek — hedef tipine göre gövde/balon geometrisi farklı.
+    Y_OFFSET_RATIOS = {
+        "SAVAS_UCAGI": 0.35,
+        "HELIKOPTER": 0.40,
+        "BALISTIK": 0.30,
+        "DRONE": 0.40,
+        "BALON": 0.0,      # Balon direkt tespit edildiyse kaydırma yok
+        "ALLY_PLANE": 0.0,
+        "UNKNOWN": 0.0,
+    }
     
     # ============================================
     # SCANNING STRATEGY (ASAMA 3)

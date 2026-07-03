@@ -154,14 +154,13 @@ class Controller(IController):
             try:
                 parts = content.split(',')
                 if len(parts) == 3:
-                    self._azimuth = float(parts[0])
-                    self._elevation = float(parts[1])
+                    # H-01 FIX: Firmware currentPosition() ADIM gönderiyor.
+                    # Yasak bölge kontrolleri DERECE ile çalıştığı için burada çevrilir.
+                    self._azimuth = float(parts[0]) / Config.STEPS_PER_DEGREE
+                    self._elevation = float(parts[1]) / Config.STEPS_PER_DEGREE
                     self._last_distance_measure = float(parts[2])
             except ValueError:
                 pass
-        # NOT: Arduino currentPosition() adım cinsinden gönderiyor.
-        # Gerçek açı (derece) dönüşümü gerekiyorsa burada yapılmalı:
-        # self._azimuth = steps_to_degrees(raw_az)
 
     def _send_command(self, cmd: str):
         """Seri porta komut gönderir"""
@@ -415,10 +414,17 @@ class Controller(IController):
     def fire(self):
         """Ateş komutu gönder"""
         if self._is_armed:
+            # H-05 FIX: Cooldown — FIRE spam önleyici (80 Hz karar döngüsüne karşı)
+            now = time.time()
+            if now - getattr(self, '_last_fire_time', 0.0) < Config.FIRE_COOLDOWN_S:
+                return
+            
             # Atışa yasak bölge kontrolü
             if self._is_in_fire_restricted_zone():
                 logger.warning(f"ATIŞ ENGELLENDİ! Yasak bölge. Az: {self._azimuth:.1f}°, El: {self._elevation:.1f}°")
                 return
+            
+            self._last_fire_time = now
             
             target_id = self._locked_target_id
             

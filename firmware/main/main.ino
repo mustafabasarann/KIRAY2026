@@ -48,6 +48,11 @@ float currentElSpeed = 0.0;
 float az_kp = 1.0, az_ki = 0.05, az_kd = 0.1;
 float el_kp = 1.2, el_ki = 0.03, el_kd = 0.08;
 
+// H-05 FIX: Non-blocking FIRE (delay(100) motorlari 100ms durduruyordu)
+bool fireActive = false;
+unsigned long fireStartTime = 0;
+const unsigned long FIRE_DURATION_MS = 100;
+
 // --- TF02 PRO LiDAR VARIABLES ---
 // 9-byte frame format: [0x59][0x59][Dist_L][Dist_H][Str_L][Str_H][Temp_L][Temp_H][Checksum]
 // Mesafe birimi: santimetre (firmware içinde metreye çevrilir)
@@ -106,6 +111,12 @@ void loop() {
 
   // 4. TF02 Pro LiDAR Okuma (Non-blocking)
   runLidarLogic();
+
+  // 4b. H-05 FIX: Atis suresi doldu mu? (Non-blocking kapatma)
+  if (fireActive && (millis() - fireStartTime >= FIRE_DURATION_MS)) {
+    digitalWrite(FIRE_PIN, LOW);
+    fireActive = false;
+  }
 
   // 5. Telemetri Gönder (10Hz)
   unsigned long currentMillis = millis();
@@ -208,9 +219,10 @@ void parseCommand(char *cmd) {
     }
   } else if (strcmp(type, "FIRE") == 0) {
     if (atoi(values) == 1) {
+      // H-05 FIX: Non-blocking atis — loop() icinde sure dolunca kapatilir
       digitalWrite(FIRE_PIN, HIGH);
-      delay(100);
-      digitalWrite(FIRE_PIN, LOW);
+      fireActive = true;
+      fireStartTime = millis();
       Serial.println("ACK:FIRE;");
     }
   } else if (strcmp(type, "PID") == 0) {

@@ -23,13 +23,17 @@ class CameraVisionProvider(IVisionProvider):
         self._flip_vertical = False    # Dikey ayna
         
         # YOLO class_id -> TargetType mapping
+        # H-03 FIX: data.yaml sırasına göre düzeltildi:
+        # names: ['balon', 'drone', 'f16', 'helikopter', 'roket']
+        # DİKKAT: Model yeniden eğitilirse data.yaml ile birebir doğrula!
+        # NOT: Modelde henüz DOST (ally) sınıfı yok — Aşama 3 IFF için
+        # dost varyantları eğitim setine eklenmeli.
         self._class_id_to_target = {
-            0: TargetType.SAVAS_UCAGI,
-            1: TargetType.HELIKOPTER,
-            2: TargetType.BALISTIK,
-            3: TargetType.DRONE,
-            4: TargetType.DRONE,
-            5: TargetType.ALLY_PLANE,
+            0: TargetType.BALON,
+            1: TargetType.DRONE,
+            2: TargetType.SAVAS_UCAGI,   # f16
+            3: TargetType.HELIKOPTER,
+            4: TargetType.BALISTIK,      # roket
         }
 
         self.current_mode = "IDLE"
