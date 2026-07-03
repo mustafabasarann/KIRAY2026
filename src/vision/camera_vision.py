@@ -81,11 +81,21 @@ class CameraVisionProvider(IVisionProvider):
                 print(f"Model yükleniyor: {model_path}")
                 self.model = YOLO(model_path)
                 
+                # TensorRT/ONNX gibi export edilmiş formatlar .to() ve half= desteklemez;
+                # cihaz/precision engine'e gömülüdür. Sadece .pt için GPU'ya taşıma yapılır.
+                is_exported = model_path.endswith((".engine", ".onnx"))
+                
                 # --- PERFORMANS AYARI 1: GPU KULLANIMI ---
                 # FP16 (half): CUDA'da %30-50 hız artışı. MPS/CPU'da otomatik devre dışı.
                 _use_half = Config.YOLO_HALF_PRECISION
                 try:
-                    if torch.backends.mps.is_available():
+                    if is_exported:
+                        # Engine FP16 olarak derlendi; predict/track'e device/half GEÇİLMEZ.
+                        self._device = None
+                        _use_half = False
+                        fmt = "TensorRT" if model_path.endswith(".engine") else "ONNX"
+                        print(f"✅ Model {fmt} (export) formatında yüklendi — cihaz/precision engine'e gömülü.")
+                    elif torch.backends.mps.is_available():
                         # Apple Silicon (M1/M2/M3) GPU desteği
                         self.model.to('mps')
                         self._device = 'mps'
@@ -279,6 +289,12 @@ model: auto
 
         detections_list = []
         
+        # Export (engine/onnx) modelde device/half GEÇİLMEZ — sadece .pt'de anlamlı.
+        infer_kwargs = {}
+        if self._device is not None:
+            infer_kwargs["device"] = self._device
+            infer_kwargs["half"] = self._use_half
+        
         try:
             # YOLO tahmini / tracking
             # track() kullanırsak box.id gelir (ByteTrack). persist=True ile ID'ler frameler arasında korunur.
@@ -300,18 +316,16 @@ model: auto
                     persist=True,  # Tracking için şart - ID'ler frameler arasında korunur
                     tracker=self._tracker_config,  # BoT-SORT (oklüzyon-dirençli, GMC aktif)
                     imgsz=self._imgsz,  # 640x640 (YOLOv8 optimal)
-                    device=self._device,  # Otomatik tespit edilen cihaz
-                    half=self._use_half,  # FP16: Config.YOLO_HALF_PRECISION (CUDA'da açık)
                     conf=0.05,   # Tracker'ın low-score recovery'si için düşük tutuyoruz
+                    **infer_kwargs,  # device/half sadece .pt modelde
                 )
             else:
                 results = self.model(
                     self.last_frame, 
                     verbose=False, 
                     imgsz=self._imgsz,
-                    device=self._device,
-                    half=self._use_half,  # FP16: Config.YOLO_HALF_PRECISION
                     conf=Config.YOLO_CONF_THRESHOLD,
+                    **infer_kwargs,  # device/half sadece .pt modelde
                 )
             
 
