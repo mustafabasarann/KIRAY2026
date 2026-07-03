@@ -970,7 +970,7 @@ function toggleSystem() {
         // Start system
         btn.classList.remove('stopped');
         btn.classList.add('running');
-        btn.innerHTML = 'SİSTEMİ<br>DURDUR';
+        btn.innerHTML = 'ACİL<br>DURDUR';
         appContainer.classList.remove('system-stopped');
 
         // Bağlantı durumunu güncelle - Yeşil
