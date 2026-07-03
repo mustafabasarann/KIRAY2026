@@ -75,8 +75,10 @@ class ScanningStrategy(BaseStrategy):
         if self.locked_target_id is not None:
             for d in detections:
                 if d.id == self.locked_target_id:
-                    # Hedef hala enabled ve dost değil mi kontrol et
-                    if d.class_name in self.enabled_targets and d.class_name != TargetType.ALLY_PLANE:
+                    # Hedef hala enabled, dost değil (sınıf VEYA renk-IFF) mi kontrol et
+                    if (d.class_name in self.enabled_targets
+                            and d.class_name != TargetType.ALLY_PLANE
+                            and not d.is_ally):
                         target = d
                         break
                     else:
@@ -91,8 +93,10 @@ class ScanningStrategy(BaseStrategy):
         if target is None:
             potential_targets = []
             for d in detections:
-                # Dost hedefleri hariç tut
-                if d.class_name != TargetType.ALLY_PLANE and d.class_name in self.enabled_targets:
+                # Dost hedefleri hariç tut (sınıf VEYA renk-IFF ile dost)
+                if (d.class_name != TargetType.ALLY_PLANE
+                        and not d.is_ally
+                        and d.class_name in self.enabled_targets):
                     potential_targets.append(d)
             
             if potential_targets:

@@ -106,9 +106,11 @@ class TrackingStrategy(BaseStrategy):
     def _select_target(self, detections: List[Detection]) -> Optional[Detection]:
         # Dost hedefleri filtrele (ALLY_PLANE vurulmaz)
         # H-06 FIX: UNKNOWN sınıfı da hedef alınmaz (kimliği belirsiz nesneye ateş riski)
+        # Renk-IFF: is_ally=True olanlar da dost sayılıp filtrelenir.
         enemy_detections = [
             d for d in detections
             if d.class_name not in (TargetType.ALLY_PLANE, TargetType.UNKNOWN)
+            and not d.is_ally
         ]
         
         if self.locked_target_id is not None:

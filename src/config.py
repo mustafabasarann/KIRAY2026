@@ -106,6 +106,29 @@ class Config:
     SCANNING_MAX_SPEED = 1500.0  # steps/s for scanning
     
     # ============================================
+    # GAZEBO SİMÜLASYON (--sim modu)
+    # ============================================
+    # WSL2'deki gz_camera_bridge.py MJPEG akışı. WSL localhost forward açıksa
+    # 127.0.0.1 çalışır; değilse `wsl hostname -I` çıktısındaki IP'yi kullan.
+    SIM_STREAM_HOST = os.getenv("SIM_STREAM_HOST", "127.0.0.1")
+    SIM_STREAM_PORT = int(os.getenv("SIM_STREAM_PORT", 8770))
+    SIM_STREAM_URL = os.getenv("SIM_STREAM_URL", "")  # boşsa host:port'tan kurulur
+    # Hikrobot MV-CU020-90UC lens seçimi: HFOV (rad). 6mm≈1.065, 8mm≈0.83
+    SIM_HFOV_RAD = float(os.getenv("SIM_HFOV_RAD", 0.887))
+    
+    # ============================================
+    # RENK-IFF (Aşama 3 dost/düşman ayrımı)
+    # ============================================
+    # Düşman gövde rengi HSV aralık(lar)ı. OpenCV HSV: H 0-179, S/V 0-255.
+    # TEKNOFEST hedef görselleri açıklanınca arayüz/config'ten kalibre edilir.
+    # BOŞ liste => IFF pasif, tüm gövdeler düşman sayılır (güvenli varsayılan).
+    # Örnek (kırmızımsı düşman): [((0,120,70),(10,255,255)), ((170,120,70),(179,255,255))]
+    ENEMY_HSV_RANGES = []
+    IFF_ENEMY_RATIO_THRESH = float(os.getenv("IFF_ENEMY_RATIO_THRESH", 0.35))
+    IFF_MIN_SAT = int(os.getenv("IFF_MIN_SAT", 40))
+    IFF_MIN_VAL = int(os.getenv("IFF_MIN_VAL", 40))
+    
+    # ============================================
     # LOGGING
     # ============================================
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")  # DEBUG, INFO, WARNING, ERROR, CRITICAL

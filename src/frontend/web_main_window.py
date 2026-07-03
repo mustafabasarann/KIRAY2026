@@ -26,15 +26,20 @@ class WebMainWindow(QMainWindow):
     MJPEG stream ile video akışı, QWebChannel ile kontrol iletişimi.
     """
     
-    def __init__(self):
+    def __init__(self, use_sim: bool = False):
         super().__init__()
-        self.setWindowTitle("KIRAY 2026 - Hava Savunma Sistemi")
+        self.setWindowTitle("KIRAY 2026 - Hava Savunma Sistemi" + (" [SİM]" if use_sim else ""))
         self.resize(1400, 900)
         self.show()  # Windowed mode (showFullScreen() yerine)
 
         
         # 1. Initialize System Components
-        self.vision_provider = CameraVisionProvider()
+        # --sim: Gazebo MJPEG akışı; aksi halde gerçek USB/endüstriyel kamera.
+        if use_sim:
+            from ..vision.gazebo_vision import GazeboVisionProvider
+            self.vision_provider = GazeboVisionProvider()
+        else:
+            self.vision_provider = CameraVisionProvider()
         self.controller = Controller(vision_provider=self.vision_provider)
         
         # 2. MJPEG Stream Server

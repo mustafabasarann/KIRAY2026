@@ -31,6 +31,7 @@ class Detection:
     timestamp: float        # Time of capture
     frame_size: Tuple[int, int] = (960, 600) # (width, height) used for centering
     distance: Optional[float] = None # Mock/Lidar distance (Optional)
+    is_ally: bool = False   # Renk-IFF sonucu (True=dost). Aşama 3 dost/düşman ayrımı.
 
 @dataclass
 class SystemState:

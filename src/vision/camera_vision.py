@@ -401,6 +401,13 @@ model: auto
             print(f"Tespit Hatası: {e}")
             import traceback
             traceback.print_exc()
+        
+        # Renk-IFF: her tespite is_ally değerini yaz (gövde rengine göre dost/düşman)
+        try:
+            from .color_iff import annotate_detections
+            annotate_detections(self.last_frame, detections_list)
+        except Exception as iff_err:
+            print(f"IFF uyarısı: {iff_err}")
             
         return detections_list
 
