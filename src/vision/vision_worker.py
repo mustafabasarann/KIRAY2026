@@ -10,6 +10,7 @@ from ..config import Config
 class VisionWorker(QThread):
     # Signals to update the UI
     detections_ready = Signal(list)
+    fps_updated = Signal(float)  # O-6: ölçülen gerçek detection FPS'i
 
     def __init__(self, vision_provider: IVisionProvider, mjpeg_server=None):
         super().__init__()
@@ -24,7 +25,10 @@ class VisionWorker(QThread):
         self._last_detection_ts = 0.0
         # Frame skip isteğe veya donanıma göre azaltılabilir (Yeni kamera testlerinden sonra 0 yapılabilir)
         self._frame_counter = 0
-        self._frame_skip = 0  
+        self._frame_skip = 0
+        # O-6: FPS ölçümü (EMA — kayan ortalama)
+        self._fps_ema = 0.0
+        self._last_det_frame_ts = 0.0
 
     def run(self):
         """Main loop for the vision thread."""
@@ -50,11 +54,26 @@ class VisionWorker(QThread):
                             self.mjpeg_server.update_frame(view_frame_bgr)
 
                     # 2. Get detections (throttled + frame skip)
+                    # Frame ile senkron: detection, YUKARIDA alınan 'frame'in sakladığı
+                    # last_frame üzerinde çalışır. Böylece overlay ile gösterilen video
+                    # aynı kareden gelir (kayma olmaz). Yeni frame alımı bir sonraki
+                    # iterasyona bırakılır.
                     now = time.time()
-                    if should_process_detection and (now - self._last_detection_ts) * 1000.0 >= self._detection_interval_ms:
+                    if (frame is not None and should_process_detection
+                            and (now - self._last_detection_ts) * 1000.0 >= self._detection_interval_ms):
                         detections = self.vision_provider.get_detections()
                         self.detections_ready.emit(detections)
                         self._last_detection_ts = now
+                        # O-6: gerçek detection FPS'i ölç (ardışık iki detection arası)
+                        if self._last_det_frame_ts > 0:
+                            dt = now - self._last_det_frame_ts
+                            if dt > 0:
+                                inst_fps = 1.0 / dt
+                                # EMA: ani sıçramaları yumuşat
+                                self._fps_ema = inst_fps if self._fps_ema == 0 else \
+                                    0.9 * self._fps_ema + 0.1 * inst_fps
+                                self.fps_updated.emit(self._fps_ema)
+                        self._last_det_frame_ts = now
 
                 except Exception as e:
                     # Tek bir hatada thread'i öldürmeyelim; logla ve devam et.
@@ -62,8 +81,9 @@ class VisionWorker(QThread):
                     import traceback
                     traceback.print_exc()
 
-                # WINDOWS FIX: Balanced frame rate (25 FPS = 40ms)
-                self.msleep(1)  # ~25 FPS
+                # GIL'i bırak + CPU'yu %100'de tutma. GPU inference (~11ms) doğal
+                # sınırlayıcıdır; detection aralığı _detection_interval_ms ile yönetilir.
+                self.msleep(1)
 
         finally:
             print(f"[VisionWorker] Thread Exiting. Running Flag: {self._running}")

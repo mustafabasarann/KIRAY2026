@@ -64,6 +64,8 @@ class WebMainWindow(QMainWindow):
         
         # 7. Connect Vision Signals (sadece detections — frame artık MJPEG ile gider)
         self.vision_worker.detections_ready.connect(self._on_detections_ready)
+        # O-6: gerçek FPS'i controller'a ilet (HUD telemetride doğru değer)
+        self.vision_worker.fps_updated.connect(self.controller.set_fps)
         
         # 8. Telemetry Timer (update JS every 100ms)
         self.telemetry_timer = QTimer()

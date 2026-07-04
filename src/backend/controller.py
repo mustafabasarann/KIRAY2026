@@ -38,6 +38,11 @@ class Controller(IController):
         
         # Callback for visual feedback (simülasyon için)
         self.on_fire_callback = None
+        
+        # O-4: Son gönderilen SPD komutu (tekrar eden dur komutu spam'ini önler)
+        self._last_spd_sent = None
+        # O-6: VisionWorker'dan güncellenen gerçek FPS (HUD/telemetri için)
+        self._current_fps = 0.0
 
         # Ayarlar (Config)
         self.MAX_RANGE_M = 150.0 
@@ -96,10 +101,10 @@ class Controller(IController):
             # 2. Otomatik Port Arama
             ports = list(serial.tools.list_ports.comports())
             
-            # Mac için genelde /dev/tty.usbmodem, /dev/ttyUSB veya /dev/cu.usbmodem
+            # O-5: Windows (Teensy=USB Serial Device) öncelikli + Mac/Linux desenleri.
             possible_patterns = [
-                "usbmodem", "usbserial", "USB", "Teensy", "Arduino", "Serial", 
-                "tty.", "cu."
+                "Teensy", "USB Serial", "usbmodem", "usbserial", "USB",
+                "Arduino", "Serial", "tty.", "cu."
             ]
             
             print("Mevcut Portlar:")
@@ -119,10 +124,10 @@ class Controller(IController):
         
         if target_port:
             try:
-                # Mac/Linux: dsrdtr=True, rtscts=False genellikle Arduino ile daha stabil çalışır
-                self.serial_port = serial.Serial(target_port, Config.SERIAL_BAUD, timeout=Config.SERIAL_TIMEOUT, dsrdtr=True)
+                # O-5: dsrdtr=False — Windows'ta dsrdtr=True Teensy'yi resetliyordu.
+                self.serial_port = serial.Serial(target_port, Config.SERIAL_BAUD, timeout=Config.SERIAL_TIMEOUT, dsrdtr=False)
                 print(f"[Controller] Bağlandı: {target_port}")
-                time.sleep(2) # Arduino reset beklemesi
+                time.sleep(2) # Arduino/Teensy reset beklemesi
             except Exception as e:
                 print(f"[Controller] Bağlantı Hatası ({target_port}): {e}")
                 self.serial_port = None
@@ -217,6 +222,8 @@ class Controller(IController):
         # Serial'a iletme
         cmd = f"SPD:{az_speed:.2f},{el_speed:.2f};"
         self._send_command(cmd)
+        # O-4: manuel komutu da hafızaya al (mod geçişinde tutarlılık)
+        self._last_spd_sent = (round(az_speed, 1), round(el_speed, 1))
 
     def select_target(self, target_id: int) -> None:
         self._locked_target_id = target_id
@@ -280,14 +287,25 @@ class Controller(IController):
                 el_speed = 0.0
                 logger.warning("Otonom mod: Harekete yasak bölge! Motor komutu engellendi.")
             
-            cmd = f"SPD:{az_speed:.1f},{el_speed:.1f};"
-            self._send_command(cmd)
+            self._send_spd(az_speed, el_speed)
         else:
-            self._send_command("SPD:0.0,0.0;")
+            # O-4: Hedef yok → dur. Ama zaten durduysak tekrar gönderme (spam önle).
+            self._send_spd(0.0, 0.0)
 
         # 2. Ateş Et (fire() içinde atışa yasak bölge kontrolü zaten var)
         if should_fire:
             self.fire()
+
+    def _send_spd(self, az_speed: float, el_speed: float):
+        """O-4: SPD komutunu yalnızca değiştiyse gönderir (seri hat spam'ini önler).
+        Hareketli hızlar her zaman gönderilir; tekrarlanan '0.0,0.0' bir kez gider."""
+        key = (round(az_speed, 1), round(el_speed, 1))
+        # Sıfır olmayan komutları her zaman gönder (motorun güncel hız alması için);
+        # sadece tekrarlanan dur komutunu (0,0) bir kez gönder.
+        if key == (0.0, 0.0) and self._last_spd_sent == (0.0, 0.0):
+            return
+        self._send_command(f"SPD:{az_speed:.1f},{el_speed:.1f};")
+        self._last_spd_sent = key
 
     def set_tracking_min_distance(self, distance: float) -> None:
         """Tracking stratejisi için minimum angajman mesafesini ayarla"""
@@ -436,6 +454,10 @@ class Controller(IController):
             if self.on_fire_callback and target_id is not None:
                 self.on_fire_callback(target_id) 
 
+    def set_fps(self, fps: float) -> None:
+        """O-6: VisionWorker ölçülen gerçek FPS'i buraya yazar (HUD/telemetri)."""
+        self._current_fps = fps
+
     def get_state(self) -> SystemState:
         return SystemState(
             mode=self._mode,
@@ -444,5 +466,5 @@ class Controller(IController):
             distance_measure=self._last_distance_measure,
             locked_target_id=self._locked_target_id,
             is_armed=self._is_armed,
-            fps=30.0
+            fps=self._current_fps
         )

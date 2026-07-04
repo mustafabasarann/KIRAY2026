@@ -16,6 +16,11 @@
 #define LIDAR_BAUD  115200
 #define RX_BUFFER_SIZE 64
 
+// O-7: Adım/derece dönüşümü (16000 adım/tur ÷ 360° = 44.44).
+// PC tarafındaki Config.STEPS_PER_DEGREE ile AYNI değer olmalı.
+// MTR komutundaki max hız/ivme derece cinsinden gelirse adıma çevirmek için kullanılır.
+#define STEPS_PER_DEGREE 44.44f
+
 // --- OBJECTS ---
 AccelStepper azMotor(AccelStepper::DRIVER, AZ_STEP_PIN, AZ_DIR_PIN);
 AccelStepper elMotor(AccelStepper::DRIVER, EL_STEP_PIN, EL_DIR_PIN);
@@ -45,6 +50,9 @@ float currentAzSpeed = 0.0;
 float currentElSpeed = 0.0;
 
 // PID Variables (Storage Only)
+// O-8: PID hesabı PC tarafında (TrackingStrategy) yapılır; firmware yalnızca hız
+// komutu (SPD) alır. Bu değişkenler ileride firmware-içi PID'e geçilirse diye
+// saklanır — şu an ACK dışında KULLANILMIYOR. Silinmedi (ileri uyumluluk).
 float az_kp = 1.0, az_ki = 0.05, az_kd = 0.1;
 float el_kp = 1.2, el_ki = 0.03, el_kd = 0.08;
 
@@ -239,14 +247,15 @@ void parseCommand(char *cmd) {
     }
 
     if (idx == 6) {
-      azMotor.setMaxSpeed(mtrVals[0] * 44.44);
-      elMotor.setMaxSpeed(mtrVals[1] * 44.44);
+      // O-7: max hız/ivme derece cinsinden gelir → adıma çevir (STEPS_PER_DEGREE).
+      azMotor.setMaxSpeed(mtrVals[0] * STEPS_PER_DEGREE);
+      elMotor.setMaxSpeed(mtrVals[1] * STEPS_PER_DEGREE);
       mtrDeadzone = mtrVals[2];
       mtrSmoothing = mtrVals[3];
       mtrAccel = mtrVals[4];
       mtrBrake = mtrVals[5];
-      azMotor.setAcceleration(mtrAccel * 44.44);
-      elMotor.setAcceleration(mtrAccel * 44.44);
+      azMotor.setAcceleration(mtrAccel * STEPS_PER_DEGREE);
+      elMotor.setAcceleration(mtrAccel * STEPS_PER_DEGREE);
       Serial.println("ACK:MTR;");
     }
   } else if (strcmp(type, "PING") == 0) {

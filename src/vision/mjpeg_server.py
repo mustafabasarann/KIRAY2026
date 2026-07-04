@@ -76,8 +76,9 @@ class MJPEGStreamHandler(BaseHTTPRequestHandler):
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                     break
 
-                # ~30 FPS pacing
-                time.sleep(0.033)
+                # O-9: Sabit 30 FPS sleep kaldırıldı. Pacing zaten frame_id değişimine
+                # dayalı (yalnızca yeni kare geldikçe gönderilir). Böylece sim/gerçek
+                # kamera 80 FPS üretiyorsa akış da 80'e kadar çıkabilir.
 
         except Exception:
             pass
