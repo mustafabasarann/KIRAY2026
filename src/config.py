@@ -122,8 +122,25 @@ class Config:
     # Düşman gövde rengi HSV aralık(lar)ı. OpenCV HSV: H 0-179, S/V 0-255.
     # TEKNOFEST hedef görselleri açıklanınca arayüz/config'ten kalibre edilir.
     # BOŞ liste => IFF pasif, tüm gövdeler düşman sayılır (güvenli varsayılan).
-    # Örnek (kırmızımsı düşman): [((0,120,70),(10,255,255)), ((170,120,70),(179,255,255))]
-    ENEMY_HSV_RANGES = []
+    #
+    # SIM KALIBRASYONU (parkur.world renkleri):
+    #   Düşman (gri): hedef_fuze  diffuse(0.65,0.65,0.70) → HSV≈(115,18,178) düşük sat
+    #                 hedef_f16   diffuse(0.70,0.72,0.68) → HSV≈(90,14,184)  düşük sat
+    #                 hedef_drone diffuse(0.18,0.18,0.18) → HSV≈(0,0,46)     gri
+    #                 hedef_heli  diffuse(0.28,0.40,0.22) → HSV≈(80,115,102) yeşilimsi
+    #   Dost (mavi):  dost_*      diffuse(0.15,0.35,0.85) → HSV≈(113,210,217) yüksek sat mavi
+    #
+    # Strateji: Gri düşmanlar IFF_MIN_SAT filtresine takılır (n_color<20→düşman).
+    # Helikopter yeşilimsi olduğu için yeşil aralık da düşman sayılır.
+    # Mavi (H~95-130, yüksek S) bu aralıklara girmez → dost kalır.
+    ENEMY_HSV_RANGES = [
+        # Kırmızı-turuncu-sarı tonları (H 0-30): potansiyel düşman renkleri
+        ((0, 40, 40), (30, 255, 255)),
+        # Yeşil-sarımsı tonlar (H 30-90): helikopter yeşilimsi gövdesi
+        ((30, 40, 40), (90, 255, 255)),
+        # Kırmızı wrap-around (H 160-179)
+        ((160, 40, 40), (179, 255, 255)),
+    ]
     IFF_ENEMY_RATIO_THRESH = float(os.getenv("IFF_ENEMY_RATIO_THRESH", 0.35))
     IFF_MIN_SAT = int(os.getenv("IFF_MIN_SAT", 40))
     IFF_MIN_VAL = int(os.getenv("IFF_MIN_VAL", 40))
