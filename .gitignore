@@ -38,3 +38,6 @@ otr_full.txt
 teklif_full.txt
 sartname_mesafe.txt
 scripts/extract_ktr.py
+
+# TensorRT engine - makineye/GPU'ya ozgu binary, repoya girmemeli
+src/vision/best.engine
