@@ -1557,29 +1557,35 @@ function isInFireRestrictedZone() {
 }
 
 
-// Detection önbelleği — sadece YOLO kaçırdığında kısa süre ekranda tutar
-const _detectionCache = new Map(); // id -> {det, lastSeen}
-const DETECTION_LINGER_MS = 350;   // YOLO boş frame geldiğinde bu kadar tut
+// Detection önbelleği — yanıp sönmeyi önlemek için sınıf bazlı akıllı merge
+const _detectionCache = new Map(); // key -> {det, lastSeen}
+const DETECTION_LINGER_MS = 1500; // Tespit gelmediğinde bu kadar süre ekranda tut
 let clearCanvasTimeout;
 
 // Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
 window.updateDetections = function (detections) {
     const now = Date.now();
 
-    // 1. Yeni tespit GELDİYSE → önbelleği tamamen sıfırla, sadece yenileri koy
-    //    Böylece nesne hareket ettiğinde eski kutu pozisyonu kalMAZ.
     if (detections && detections.length > 0) {
-        _detectionCache.clear();
+        // Yeni tespit GELDİ:
+        // Aynı sınıftan eski girişleri sil (hayalet kutu önleme),
+        // sonra yeni tespitleri ekle.
+        const incomingClasses = new Set(detections.map(d => d.class_name));
+        for (const [key, entry] of _detectionCache.entries()) {
+            if (incomingClasses.has(entry.det.class_name)) {
+                _detectionCache.delete(key); // Eski pozisyonu sil
+            }
+        }
         detections.forEach(det => {
-            const key = det.id >= 0 ? det.id : det.class_name + '_' + Math.round(det.bbox[0] * 100);
+            const key = det.id >= 0 ? 'id_' + det.id : 'cls_' + det.class_name;
             _detectionCache.set(key, { det, lastSeen: now });
         });
-    } else {
-        // 2. Tespit GELMEDİYSE → eski tespitleri kısa süre tut (flicker önleme)
-        for (const [key, entry] of _detectionCache.entries()) {
-            if (now - entry.lastSeen > DETECTION_LINGER_MS) {
-                _detectionCache.delete(key);
-            }
+    }
+
+    // Süresi dolan girişleri temizle (hem tespit gelse de gelmese de)
+    for (const [key, entry] of _detectionCache.entries()) {
+        if (now - entry.lastSeen > DETECTION_LINGER_MS) {
+            _detectionCache.delete(key);
         }
     }
 
