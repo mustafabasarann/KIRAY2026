@@ -1557,15 +1557,34 @@ function isInFireRestrictedZone() {
 }
 
 
-// Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
-let clearCanvasTimeout; // Temizleme sayacı
+// Detection önbelleği — ID bazlı, 2 saniye boyunca ekranda tutar
+const _detectionCache = new Map(); // id -> {det, lastSeen}
+const DETECTION_LINGER_MS = 2000;  // Tespit gitmezse bu kadar süre ekranda tut
+let clearCanvasTimeout;
 
 // Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
 window.updateDetections = function (detections) {
-    // 1. Yeni veri geldi, sayacı durdur!
-    clearTimeout(clearCanvasTimeout);
+    const now = Date.now();
 
-    // 2. Çizim İşlemleri (Orijinal Kod)
+    // 1. Gelen tespitleri önbelleğe ekle / güncelle
+    if (detections && detections.length > 0) {
+        detections.forEach(det => {
+            const key = det.id >= 0 ? det.id : det.class_name + '_' + Math.round(det.bbox[0] * 100);
+            _detectionCache.set(key, { det, lastSeen: now });
+        });
+    }
+
+    // 2. Süresi dolan tespitleri önbellekten çıkar
+    for (const [key, entry] of _detectionCache.entries()) {
+        if (now - entry.lastSeen > DETECTION_LINGER_MS) {
+            _detectionCache.delete(key);
+        }
+    }
+
+    // 3. Önbellekteki aktif tespitleri al
+    const activeDetections = Array.from(_detectionCache.values()).map(e => e.det);
+
+    // 4. Canvas çizimi
     let canvas = document.getElementById('detectionCanvas');
     if (!canvas) {
         const cameraFeed = document.querySelector('.camera-feed');
@@ -1590,16 +1609,13 @@ window.updateDetections = function (detections) {
 
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        
-        // Ekranı her halükarda temizle
         ctx.clearRect(0, 0, rect.width, rect.height);
 
-        // Sadece liste doluysa çizime başla
-        if (detections && detections.length > 0) {
+        if (activeDetections.length > 0) {
             const cw = rect.width;
             const ch = rect.height;
 
-            detections.forEach(det => {
+            activeDetections.forEach(det => {
                 const [nx1, ny1, nx2, ny2] = det.bbox;
 
                 const x = nx1 * cw;
@@ -1642,11 +1658,11 @@ window.updateDetections = function (detections) {
         }
     }
 
-    // 3. Yan Paneli Güncelleme (Orijinal Kod)
+    // 5. Yan Panel Güncelle
     const targetListContent = document.querySelector('.target-list-content');
     if (targetListContent) {
         targetListContent.innerHTML = '';
-        const currentCount = (detections && detections.length) ? detections.length : 0;
+        const currentCount = activeDetections.length;
         
         const badge = document.getElementById('targetCountBadge');
         if (badge) badge.textContent = currentCount;
@@ -1654,9 +1670,10 @@ window.updateDetections = function (detections) {
         if (currentCount === 0) {
             targetListContent.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
         } else {
-            detections.forEach(det => {
+            activeDetections.forEach(det => {
                 const card = document.createElement('div');
-                let isEnemy = (det.class_name !== 'ALLY_PLANE' && det.class_name !== 'UNKNOWN');
+                const isFriend = det.class_name === 'ALLY_PLANE';
+                const isEnemy = !isFriend && det.class_name !== 'UNKNOWN';
 
                 let icon = '🎯';
                 if (det.class_name === 'ALLY_PLANE') icon = '🔵';
@@ -1667,7 +1684,7 @@ window.updateDetections = function (detections) {
                 else if (det.class_name === 'BALON') icon = '🎈';
                 else icon = '🛩️';
 
-                card.className = `target-card ${isEnemy ? 'enemy' : (det.class_name === 'ALLY_PLANE' ? 'friendly' : '')}`;
+                card.className = `target-card ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}`;
                 card.onclick = function () { selectTargetWithBackend(det.id || 0); }; 
 
                 card.innerHTML = `
@@ -1694,22 +1711,11 @@ window.updateDetections = function (detections) {
         }
     }
 
-    // 4. ZAMANLAYICI (TIMEOUT): Eğer 500ms yeni veri gelmezse ekranı zorla temizle!
+    // 6. Periyodik yenileme — önbellekteki süresi dolmuşları temizlemek için
+    clearTimeout(clearCanvasTimeout);
     clearCanvasTimeout = setTimeout(() => {
-        let currentCanvas = document.getElementById('detectionCanvas');
-        if (currentCanvas) {
-            const ctx = currentCanvas.getContext('2d');
-            ctx.clearRect(0, 0, currentCanvas.width, currentCanvas.height);
-        }
-        
-        const sidePanel = document.querySelector('.target-list-content');
-        if (sidePanel) {
-            sidePanel.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
-        }
-        const badgeElement = document.getElementById('targetCountBadge');
-        if (badgeElement) badgeElement.textContent = '0';
-        
-    }, 150); 
+        window.updateDetections([]);
+    }, 500);
 };
 
 // ============================================

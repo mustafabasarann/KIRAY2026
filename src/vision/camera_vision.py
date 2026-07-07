@@ -53,15 +53,18 @@ class CameraVisionProvider(IVisionProvider):
             project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             
             import platform
-            # Öncelik: macOS ise .pt (MPS/GPU desteği için), değilse .engine (TensorRT) > .onnx > config'deki yol
+            # Öncelik: macOS ise .pt (MPS/GPU desteği için — TensorRT Mac'te çalışmaz)
+            #          Windows/Linux: .engine (TensorRT) > .onnx > config yolu
             engine_path = os.path.join(project_root, "src", "vision", "best.engine")
             onnx_path   = os.path.join(project_root, "src", "vision", "best.onnx")
             pt_path     = os.path.join(project_root, "src", "vision", "best.pt")
             config_path = os.path.join(project_root, Config.YOLO_MODEL_PATH)
             
-            if platform.system() == "Darwin" and os.path.exists(pt_path):
+            is_macos = platform.system() == "Darwin"
+            
+            if os.path.exists(pt_path) and (is_macos or not os.path.exists(engine_path)):
                 model_path = pt_path
-            elif os.path.exists(engine_path):
+            elif os.path.exists(engine_path) and not is_macos:
                 model_path = engine_path
             elif os.path.exists(onnx_path):
                 model_path = onnx_path
