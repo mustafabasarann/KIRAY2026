@@ -16,7 +16,11 @@ help:
 
 # Ana uygulama
 run:
-	python3 -m src.app
+	@if [ -d "venv" ]; then \
+		./venv/bin/python3 -m src.app; \
+	else \
+		python3 -m src.app; \
+	fi
 
 # Platform-aware kurulum
 setup:

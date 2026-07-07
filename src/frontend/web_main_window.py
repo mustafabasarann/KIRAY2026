@@ -72,8 +72,8 @@ class WebMainWindow(QMainWindow):
 
         # 10. Start camera
         try:
-            self.vision_provider.start_stream(0)
-            print("[WebMainWindow] Kamera (Index 0) başlatılıyor...")
+            self.vision_provider.start_stream(Config.CAMERA_INDEX)
+            print(f"[WebMainWindow] Kamera ({Config.CAMERA_INDEX}) başlatılıyor...")
         except Exception as e:
             print(f"Kamera başlatma hatası: {e}")
         

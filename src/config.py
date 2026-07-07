@@ -34,12 +34,18 @@ class Config:
     # ============================================
     # Model yolu: src/vision/ altındaki derlenmiş dosyalar kullanılır.
     # Öncelik: .engine (TensorRT, en hızlı) > .onnx > .pt
-    YOLO_MODEL_PATH = os.getenv("YOLO_MODEL_PATH", "src/vision/best.onnx")
+    YOLO_MODEL_PATH = os.getenv("YOLO_MODEL_PATH", "src/vision/best.pt")
     YOLO_CONF_THRESHOLD = float(os.getenv("YOLO_CONF_THRESHOLD", 0.5))  # Confidence threshold (0.0 - 1.0)
     YOLO_DEVICE = os.getenv("YOLO_DEVICE", "auto")  # "auto", "cpu", "cuda", "mps"
     YOLO_HALF_PRECISION = os.getenv("YOLO_HALF_PRECISION", "true").lower() == "true"  # FP16: CUDA'da ~%30-50 hız artışı
     
-    CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", 0))  # Default camera index
+    # CAMERA_INDEX parsing: try integer, otherwise keep string (for video files / stream URLs)
+    _env_camera = os.getenv("CAMERA_INDEX", "0")
+    try:
+        CAMERA_INDEX = int(_env_camera)
+    except ValueError:
+        CAMERA_INDEX = _env_camera
+    
     CAMERA_WIDTH = int(os.getenv("CAMERA_WIDTH", 960))
     CAMERA_HEIGHT = int(os.getenv("CAMERA_HEIGHT", 600))
     CAMERA_FPS = int(os.getenv("CAMERA_FPS", 80))

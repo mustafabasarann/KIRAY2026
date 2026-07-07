@@ -16,9 +16,9 @@ class VisionWorker(QThread):
         self.vision_provider = vision_provider
         self.mjpeg_server = mjpeg_server
         self._running = True
-        # Performans: GPU varsa daha sık detection, CPU'da daha seyrek
-        has_gpu = torch.cuda.is_available()
-        # GPU (RTX 3050) varken beklemeyi 1ms'ye indiriyoruz (Sınır kalktı)
+        # Performans: GPU (CUDA veya MPS) varsa daha sık detection, CPU'da daha seyrek
+        has_gpu = torch.cuda.is_available() or (getattr(torch.backends, "mps", None) and torch.backends.mps.is_available())
+        # GPU varken beklemeyi 1ms'ye indiriyoruz
         self._detection_interval_ms = 1 if has_gpu else 200
         print(f"[VisionWorker] 🚀 Yarışma Modu: {self._detection_interval_ms}ms aralık.")
         self._last_detection_ts = 0.0

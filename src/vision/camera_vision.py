@@ -34,6 +34,8 @@ class CameraVisionProvider(IVisionProvider):
 
         self.current_mode = "IDLE"
         self.last_frame = None # Son okunan kareyi saklamak için
+        self._last_dummy_frame = None
+        self._last_dummy_frame_time = 0.0
         # Tracking ayarları
         # BoT-SORT kullanıyoruz: oklüzyon sırasında GMC + Kalman prediction ile ID korunur.
         self._use_tracker = True
@@ -50,12 +52,16 @@ class CameraVisionProvider(IVisionProvider):
             # PROJECT_ROOT: src/vision/camera_vision.py -> src/vision -> src -> KIRAY2026
             project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             
-            # Öncelik: .engine (TensorRT, en hızlı) > .onnx > config'deki yol
+            import platform
+            # Öncelik: macOS ise .pt (MPS/GPU desteği için), değilse .engine (TensorRT) > .onnx > config'deki yol
             engine_path = os.path.join(project_root, "src", "vision", "best.engine")
             onnx_path   = os.path.join(project_root, "src", "vision", "best.onnx")
+            pt_path     = os.path.join(project_root, "src", "vision", "best.pt")
             config_path = os.path.join(project_root, Config.YOLO_MODEL_PATH)
             
-            if os.path.exists(engine_path):
+            if platform.system() == "Darwin" and os.path.exists(pt_path):
+                model_path = pt_path
+            elif os.path.exists(engine_path):
                 model_path = engine_path
             elif os.path.exists(onnx_path):
                 model_path = onnx_path
@@ -223,38 +229,139 @@ model: auto
         else:
             self.current_mode = str(mode)
 
-    def start_stream(self, source: int = 0) -> None:
+    def start_stream(self, source = 0) -> None:
         """Kamera akışını başlatır."""
         if self.cap is not None:
             self.cap.release()
+            self.cap = None
         
+        # 'DUMMY', 'MOCK' veya negatif değerler için kamerayı açmadan dummy moda geç
+        if isinstance(source, str) and source.upper() in ("DUMMY", "MOCK"):
+            print("[CameraVision] Dummy modu aktif. Fiziksel kamera açılmayacak.")
+            self.cap = None
+            return
+            
         try:
+            if isinstance(source, int) and source < 0:
+                print(f"[CameraVision] Geçersiz kamera indeksi ({source}). Dummy moda geçiliyor.")
+                self.cap = None
+                return
+                
             self.cap = cv2.VideoCapture(source)
             if not self.cap.isOpened():
                 print(f"Hata: Kamera kaynağı {source} açılamadı")
                 self.cap = None
             else:
-                # Yeni AR0234 için Sıkıştırılmamış YUY2 (YUYV) Formatını Zorla
+                # 1. Yarışma kamerası ayarlarını uygula (YUYV, FPS, Çözünürlük)
                 self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'YUYV'))
-
-                # Kamera çözünürlüğünü Config'den ayarla
                 self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, Config.CAMERA_WIDTH)
                 self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, Config.CAMERA_HEIGHT)
                 self.cap.set(cv2.CAP_PROP_FPS, Config.CAMERA_FPS)
-                actual_w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-                actual_h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-                print(f"Kamera başlatıldı: kaynak {source}, çözünürlük {actual_w}x{actual_h}")
+                
+                # Test okuması yap - Mac FaceTime veya standart web kamerası YUYV/80FPS desteklemez ve boş döner
+                ret, test_frame = self.cap.read()
+                if not ret or test_frame is None:
+                    print("⚠️ YUYV/80FPS ayarlarıyla görüntü alınamadı. Standart modda yeniden açılıyor...")
+                    self.cap.release()
+                    self.cap = cv2.VideoCapture(source)
+                    # Sadece çözünürlüğü ayarla, formatı ve FPS'i varsayılana bırak
+                    self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, Config.CAMERA_WIDTH)
+                    self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, Config.CAMERA_HEIGHT)
+                    
+                    ret, test_frame = self.cap.read()
+                    if not ret or test_frame is None:
+                        print("⚠️ Çözünürlük ayarlarıyla da görüntü alınamadı. Tamamen varsayılan ayarlara dönülüyor...")
+                        self.cap.release()
+                        self.cap = cv2.VideoCapture(source)
+                
+                if self.cap.isOpened():
+                    actual_w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                    actual_h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                    actual_fps = int(self.cap.get(cv2.CAP_PROP_FPS))
+                    print(f"Kamera başarıyla başlatıldı: kaynak {source}, çözünürlük {actual_w}x{actual_h}, FPS {actual_fps}")
         except Exception as e:
             print(f"Kamera hatası: {e}")
             self.cap = None
 
+    def _generate_dummy_frame(self) -> np.ndarray:
+        """Kamera bağlı olmadığında simüle edilmiş radar ekranı görüntüsü üretir."""
+        now = time.time()
+        # 30 FPS ile sınırla (yaklaşık 33ms) - CPU kullanımını azaltır
+        if self._last_dummy_frame is not None and (now - self._last_dummy_frame_time) < 0.033:
+            return self._last_dummy_frame
+
+        height, width = Config.CAMERA_HEIGHT, Config.CAMERA_WIDTH
+        frame = np.zeros((height, width, 3), dtype=np.uint8)
+        
+        # Koyu gri arka plan
+        frame[:] = (20, 20, 20)
+        
+        # Izgara çizgileri
+        for x in range(0, width, 80):
+            cv2.line(frame, (x, 0), (x, height), (40, 40, 40), 1)
+        for y in range(0, height, 80):
+            cv2.line(frame, (0, y), (width, y), (40, 40, 40), 1)
+            
+        # Merkez ve radar halkaları
+        cx, cy = width // 2, height // 2
+        cv2.drawMarker(frame, (cx, cy), (0, 255, 0), cv2.MARKER_CROSS, 30, 2)
+        cv2.circle(frame, (cx, cy), 150, (0, 100, 0), 1)
+        cv2.circle(frame, (cx, cy), 300, (0, 100, 0), 1)
+        
+        # Simüle hedef konumu (dairesel hareket)
+        r = 180
+        tx = int(cx + r * np.cos(now * 0.5))
+        ty = int(cy + r * np.sin(now * 0.5))
+        
+        # Hedefi çiz
+        cv2.circle(frame, (tx, ty), 15, (0, 0, 255), -1)
+        cv2.putText(frame, "SIMULE IHAI", (tx - 50, ty - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
+        
+        # Mod / Uyarı yazısı
+        cv2.putText(frame, "CAMERA DISCONNECTED - DUMMY MODE ACTIVE", (50, 40), 
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 200, 255), 2)
+                    
+        self.last_frame = frame
+        self._last_dummy_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        self._last_dummy_frame_time = now
+        return self._last_dummy_frame
+
+    def _generate_dummy_detections(self) -> List[Detection]:
+        """Simüle edilmiş radar hedefi için YOLO tespiti taklit eder."""
+        height, width = Config.CAMERA_HEIGHT, Config.CAMERA_WIDTH
+        cx, cy = width // 2, height // 2
+        t = time.time()
+        r = 180
+        tx = int(cx + r * np.cos(t * 0.5))
+        ty = int(cy + r * np.sin(t * 0.5))
+        
+        box_size = 40
+        x1 = tx - box_size // 2
+        y1 = ty - box_size // 2
+        x2 = tx + box_size // 2
+        y2 = ty + box_size // 2
+        
+        det = Detection(
+            id=42,  # Simüle takip ID
+            class_name=TargetType.DRONE,
+            confidence=0.88,
+            bbox=(x1, y1, x2, y2),
+            center=(tx, ty),
+            timestamp=t,
+            frame_size=(width, height),
+            distance=12.5,
+            is_ally=False
+        )
+        return [det]
+
     def get_latest_frame(self) -> np.ndarray:
         if self.cap is None or not self.cap.isOpened():
-            return None
+            return self._generate_dummy_frame()
             
         ret, frame = self.cap.read()
         if not ret:
-            return None
+            # Görüntü alınamadığında da dummy moda geç
+            return self._generate_dummy_frame()
         
         # Dönüşümleri uygula (döndürme + ayna)
         frame = self._apply_transform(frame)
@@ -270,6 +377,9 @@ model: auto
         """
         Son alınan kare üzerinde YOLOv8 ile tespit yapar.
         """
+        if self.cap is None or not self.cap.isOpened():
+            return self._generate_dummy_detections()
+
         if self.model is None or self.last_frame is None:
             return []
 
