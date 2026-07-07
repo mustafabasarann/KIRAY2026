@@ -1557,42 +1557,88 @@ function isInFireRestrictedZone() {
 }
 
 
-// Detection önbelleği — yanıp sönmeyi önlemek için sınıf bazlı akıllı merge
-const _detectionCache = new Map(); // key -> {det, lastSeen}
-const DETECTION_LINGER_MS = 1500; // Tespit gelmediğinde bu kadar süre ekranda tut
-let clearCanvasTimeout;
+// ============================================================
+//  HEDEFLER PANELİ — ayrı kararlı önbellek (2 saniye linger)
+//  Canvas (kamera overlay) her frame anında güncellenir, panel kararlı kalır.
+// ============================================================
+const _panelCache = new Map(); // key -> {det, lastSeen}
+const PANEL_LINGER_MS = 2000;  // Tespit gelmediğinde panel bu kadar süre açık kalır
+let _panelRefreshTimer;
 
-// Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
-window.updateDetections = function (detections) {
+function _updatePanelCache(detections) {
     const now = Date.now();
-
     if (detections && detections.length > 0) {
-        // Yeni tespit GELDİ:
-        // Aynı sınıftan eski girişleri sil (hayalet kutu önleme),
-        // sonra yeni tespitleri ekle.
+        // Aynı sınıfın eski pozisyonunu sil (hayalet önleme), yenisini ekle
         const incomingClasses = new Set(detections.map(d => d.class_name));
-        for (const [key, entry] of _detectionCache.entries()) {
+        for (const [key, entry] of _panelCache.entries()) {
             if (incomingClasses.has(entry.det.class_name)) {
-                _detectionCache.delete(key); // Eski pozisyonu sil
+                _panelCache.delete(key);
             }
         }
         detections.forEach(det => {
             const key = det.id >= 0 ? 'id_' + det.id : 'cls_' + det.class_name;
-            _detectionCache.set(key, { det, lastSeen: now });
+            _panelCache.set(key, { det, lastSeen: now });
         });
     }
-
-    // Süresi dolan girişleri temizle (hem tespit gelse de gelmese de)
-    for (const [key, entry] of _detectionCache.entries()) {
-        if (now - entry.lastSeen > DETECTION_LINGER_MS) {
-            _detectionCache.delete(key);
-        }
+    // Süresi dolan girişleri temizle
+    for (const [key, entry] of _panelCache.entries()) {
+        if (now - entry.lastSeen > PANEL_LINGER_MS) _panelCache.delete(key);
     }
+    return Array.from(_panelCache.values()).map(e => e.det);
+}
 
-    // 3. Önbellekteki aktif tespitleri al
-    const activeDetections = Array.from(_detectionCache.values()).map(e => e.det);
+function _renderPanel(activeDetections) {
+    const targetListContent = document.querySelector('.target-list-content');
+    if (!targetListContent) return;
+    targetListContent.innerHTML = '';
+    const currentCount = activeDetections.length;
+    const badge = document.getElementById('targetCountBadge');
+    if (badge) badge.textContent = currentCount;
 
-    // 4. Canvas çizimi
+    if (currentCount === 0) {
+        targetListContent.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
+        return;
+    }
+    activeDetections.forEach(det => {
+        const card = document.createElement('div');
+        const isFriend = det.class_name === 'ALLY_PLANE';
+        const isEnemy = !isFriend && det.class_name !== 'UNKNOWN';
+        let icon = '🎯';
+        if (det.class_name === 'ALLY_PLANE') icon = '🔵';
+        else if (det.class_name === 'UNKNOWN') icon = '❓';
+        else if (det.class_name === 'SAVAS_UCAGI') icon = '✈️';
+        else if (det.class_name === 'HELIKOPTER') icon = '🚁';
+        else if (det.class_name === 'BALISTIK') icon = '🚀';
+        else if (det.class_name === 'BALON') icon = '🎈';
+        else icon = '🛩️';
+        card.className = `target-card ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}`;
+        card.onclick = function () { selectTargetWithBackend(det.id || 0); };
+        card.innerHTML = `
+            <div class="target-card-header">
+                <div class="target-type">
+                    <span class="target-icon">${icon}</span>
+                    <span class="target-name">${det.class_name}</span>
+                </div>
+                <span class="target-badge ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}">${isEnemy ? 'DÜŞMAN' : (isFriend ? 'DOST' : 'BİLİNMİYOR')}</span>
+            </div>
+            <div class="target-card-details">
+                <div class="target-detail">
+                    <span class="detail-label">Güven</span>
+                    <span class="detail-value">%${(det.confidence * 100).toFixed(0)}</span>
+                </div>
+                <div class="target-detail">
+                    <span class="detail-label">ID</span>
+                    <span class="detail-value">#${det.id >= 0 ? det.id : '-'}</span>
+                </div>
+            </div>`;
+        targetListContent.appendChild(card);
+    });
+}
+
+// Ana fonksiyon: canvas anında güncellenir, panel önbellekle kararlı kalır
+window.updateDetections = function (detections) {
+
+    // 1. CANVAS — Gelen tespitleri doğrudan çiz (linger yok, hayalet yok)
     let canvas = document.getElementById('detectionCanvas');
     if (!canvas) {
         const cameraFeed = document.querySelector('.camera-feed');
@@ -1603,126 +1649,57 @@ window.updateDetections = function (detections) {
             cameraFeed.appendChild(canvas);
         }
     }
-
     if (canvas) {
         const rect = canvas.getBoundingClientRect();
         const dpr = window.devicePixelRatio || 1;
         const targetW = Math.round(rect.width * dpr);
         const targetH = Math.round(rect.height * dpr);
-        
         if (canvas.width !== targetW || canvas.height !== targetH) {
             canvas.width = targetW;
             canvas.height = targetH;
         }
-
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, rect.width, rect.height);
 
-        if (activeDetections.length > 0) {
+        if (detections && detections.length > 0) {
             const cw = rect.width;
             const ch = rect.height;
-
-            activeDetections.forEach(det => {
+            detections.forEach(det => {
                 const [nx1, ny1, nx2, ny2] = det.bbox;
-
-                const x = nx1 * cw;
-                const y = ny1 * ch;
-                const w = (nx2 - nx1) * cw;
-                const h = (ny2 - ny1) * ch;
-
-                let color = '#FFFF00'; 
-                let shadowColor = 'rgba(255,255,0,0.5)';
+                const x = nx1 * cw, y = ny1 * ch;
+                const w = (nx2 - nx1) * cw, h = (ny2 - ny1) * ch;
+                let color = '#FFFF00', shadowColor = 'rgba(255,255,0,0.5)';
                 if (det.class_name === 'SAVAS_UCAGI' || det.class_name === 'HELIKOPTER') {
-                    color = '#FF3B3B';
-                    shadowColor = 'rgba(255,59,59,0.5)';
+                    color = '#FF3B3B'; shadowColor = 'rgba(255,59,59,0.5)';
                 } else if (det.class_name === 'ALLY_PLANE') {
-                    color = '#00FF00';
-                    shadowColor = 'rgba(0,255,0,0.5)';
+                    color = '#00FF00'; shadowColor = 'rgba(0,255,0,0.5)';
                 }
-
-                ctx.strokeStyle = color;
-                ctx.lineWidth = 2;
-                ctx.shadowColor = shadowColor;
-                ctx.shadowBlur = 10;
-                ctx.strokeRect(x, y, w, h);
-                ctx.shadowBlur = 0;
-
+                ctx.strokeStyle = color; ctx.lineWidth = 2;
+                ctx.shadowColor = shadowColor; ctx.shadowBlur = 10;
+                ctx.strokeRect(x, y, w, h); ctx.shadowBlur = 0;
                 const trackIdText = det.id >= 0 ? 'ID:' + det.id + ' ' : '';
                 const labelText = trackIdText + det.class_name + ' (' + (det.confidence * 100).toFixed(0) + '%)';
-
                 ctx.font = 'bold 11px Arial';
                 const textWidth = ctx.measureText(labelText).width;
-                const labelH = 16;
-                const labelX = x;
-                const labelY = y - labelH;
-
+                const labelH = 16, labelX = x, labelY = y - labelH;
                 ctx.fillStyle = color;
                 ctx.fillRect(labelX, labelY, textWidth + 12, labelH);
-
                 ctx.fillStyle = '#000000';
                 ctx.fillText(labelText, labelX + 6, labelY + 12);
             });
         }
     }
 
-    // 5. Yan Panel Güncelle
-    const targetListContent = document.querySelector('.target-list-content');
-    if (targetListContent) {
-        targetListContent.innerHTML = '';
-        const currentCount = activeDetections.length;
-        
-        const badge = document.getElementById('targetCountBadge');
-        if (badge) badge.textContent = currentCount;
+    // 2. HEDEFLER PANELİ — Önbellekle kararlı güncelleme
+    const panelDetections = _updatePanelCache(detections);
+    _renderPanel(panelDetections);
 
-        if (currentCount === 0) {
-            targetListContent.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
-        } else {
-            activeDetections.forEach(det => {
-                const card = document.createElement('div');
-                const isFriend = det.class_name === 'ALLY_PLANE';
-                const isEnemy = !isFriend && det.class_name !== 'UNKNOWN';
-
-                let icon = '🎯';
-                if (det.class_name === 'ALLY_PLANE') icon = '🔵';
-                else if (det.class_name === 'UNKNOWN') icon = '❓';
-                else if (det.class_name === 'SAVAS_UCAGI') icon = '✈️';
-                else if (det.class_name === 'HELIKOPTER') icon = '🚁';
-                else if (det.class_name === 'BALISTIK') icon = '🚀';
-                else if (det.class_name === 'BALON') icon = '🎈';
-                else icon = '🛩️';
-
-                card.className = `target-card ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}`;
-                card.onclick = function () { selectTargetWithBackend(det.id || 0); }; 
-
-                card.innerHTML = `
-                            <div class="target-card-header">
-                                <div class="target-type">
-                                    <span class="target-icon">${icon}</span>
-                                    <span class="target-name">${det.class_name}</span>
-                                </div>
-                                <span class="target-badge ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}">${isEnemy ? 'DÜŞMAN' : (isFriend ? 'DOST' : 'BİLİNMİYOR')}</span>
-                            </div>
-                            <div class="target-card-details">
-                                <div class="target-detail">
-                                    <span class="detail-label">Güven</span>
-                                    <span class="detail-value">%${(det.confidence * 100).toFixed(0)}</span>
-                                </div>
-                                <div class="target-detail">
-                                    <span class="detail-label">ID</span>
-                                    <span class="detail-value">#${det.id >= 0 ? det.id : '-'}</span>
-                                </div>
-                            </div>
-                        `;
-                targetListContent.appendChild(card);
-            });
-        }
-    }
-
-    // 6. Periyodik yenileme — önbellekteki süresi dolmuşları temizlemek için
-    clearTimeout(clearCanvasTimeout);
-    clearCanvasTimeout = setTimeout(() => {
-        window.updateDetections([]);
+    // 3. Periyodik yenileme — önbellekteki süresi dolmuşları temizlemek için
+    clearTimeout(_panelRefreshTimer);
+    _panelRefreshTimer = setTimeout(() => {
+        const updated = _updatePanelCache([]);
+        _renderPanel(updated);
     }, 500);
 };
 
