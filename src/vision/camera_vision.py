@@ -38,21 +38,18 @@ class CameraVisionProvider(IVisionProvider):
         self._last_dummy_frame = None
         self._last_dummy_frame_time = 0.0
         # Tracking ayarları
-        # macOS'ta BoT-SORT GMC olmadan ID'leri sürekli artırıyor (5→100+).
-        # macOS'ta predict() + pseudo-ID sistemi kullanıyoruz (kararlı ID: 1, 2, 3...)
-        # Linux/Windows'ta BoT-SORT track() kullanıyoruz.
-        self._use_tracker = (platform.system() != "Darwin")
+        # macOS: ByteTrack kullanıyoruz (GMC yok = MPS uyumlu, kararlı ID)
+        # Linux/Windows: BoT-SORT kullanıyoruz (GMC + ReID)
+        self._use_tracker = True  # Her platformda tracker aktif
         
         # Performans: YOLOv8 için optimal çözünürlük (640x640)
         self._imgsz = 640  # YOLOv8'in en iyi çalıştığı boyut
         
-        # Tracker config: Config'deki fiziksel parametrelerden hesaplanmış track_buffer ile
-        # runtime'da üretilen botsort YAML dosyası (Linux/Windows için)
+        # Tracker config: platforma göre ByteTrack (macOS) veya BoT-SORT (Linux/Win)
         self._tracker_config = self._generate_tracker_config()
         
         # --- Kararlı Pseudo-ID Sistemi ---
-        # macOS'ta tracker devre dışı olduğundan ID'leri biz yönetiyoruz.
-        # Linux'ta backup olarak track() kaçırdığında devreye girer.
+        # Tracker ID=-1 döndürdüğünde backup olarak devreye girer.
         # {cls_id: {'id': int, 'bbox': (x1,y1,x2,y2), 'last_seen': float}}
         self._pseudo_tracks: dict = {}
         self._pseudo_id_counter: int = 1
@@ -154,32 +151,36 @@ class CameraVisionProvider(IVisionProvider):
         print(f"{'='*60}")
         
         # Runtime'da YAML dosyası üret
-        gmc_method = "none" if platform.system() == "Darwin" else "sparseOptFlow"
-        
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         config_dir = os.path.join(project_root, 'config')
-        generated_config_path = os.path.join(config_dir, 'botsort_generated.yaml')
         
-        yaml_content = f"""# KIRAY2026 - Auto-Generated BoT-SORT Config
-# =====================================================
-# Bu dosya runtime'da Config parametrelerinden üretilmiştir.
-# Manuel düzenleme yapmayın — Config.OBSTACLE_WIDTH_M vb. değiştirin.
-# Hesaplama: {Config.OBSTACLE_WIDTH_M}m / {Config.TARGET_SPEED_MS}m/s = {params['occlusion_time_sec']}s × {Config.CAMERA_FPS}fps × {Config.SAFETY_MULTIPLIER}x = {track_buffer} frame
-
+        is_macos = platform.system() == "Darwin"
+        
+        if is_macos:
+            # macOS: ByteTrack (GMC yok, MPS uyumlu, kararlı ID)
+            generated_config_path = os.path.join(config_dir, 'bytetrack_macos.yaml')
+            yaml_content = f"""# KIRAY2026 - ByteTrack Config (macOS/Apple Silicon)
+# GMC yok = MPS GPU ile uyumlu. Kararlı ID takibi.
+tracker_type: bytetrack
+track_high_thresh: 0.25
+track_low_thresh: 0.05
+new_track_thresh: 0.20
+track_buffer: {track_buffer}
+match_thresh: 0.70
+"""
+        else:
+            # Linux/Windows: BoT-SORT (GMC + Kalman, oklüzyon dayanıklı)
+            generated_config_path = os.path.join(config_dir, 'botsort_generated.yaml')
+            yaml_content = f"""# KIRAY2026 - Auto-Generated BoT-SORT Config
+# Hesaplama: {Config.OBSTACLE_WIDTH_M}m / {Config.TARGET_SPEED_MS}m/s = {params['occlusion_time_sec']}s x {Config.CAMERA_FPS}fps x {Config.SAFETY_MULTIPLIER}x = {track_buffer} frame
 tracker_type: botsort
-
-# --- ASSOCIATION THRESHOLDS ---
 track_high_thresh: 0.15
 track_low_thresh: 0.05
 new_track_thresh: 0.15
 track_buffer: {track_buffer}
 match_thresh: 0.60
 fuse_score: true
-
-# --- GLOBAL MOTION COMPENSATION ---
-gmc_method: {gmc_method}
-
-# --- ReID ---
+gmc_method: sparseOptFlow
 proximity_thresh: 0.5
 appearance_thresh: 0.80
 with_reid: false
@@ -188,7 +189,8 @@ model: auto
         try:
             with open(generated_config_path, 'w') as f:
                 f.write(yaml_content)
-            print(f"  [CameraVision] Tracker config üretildi: {generated_config_path}")
+            tracker_name = "ByteTrack (macOS)" if is_macos else "BoT-SORT (Linux)"
+            print(f"  [CameraVision] {tracker_name} config üretildi: {generated_config_path}")
             return generated_config_path
         except Exception as e:
             print(f"  [CameraVision] Config üretme hatası: {e}, fallback kullanılıyor")
