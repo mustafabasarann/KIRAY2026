@@ -1557,27 +1557,29 @@ function isInFireRestrictedZone() {
 }
 
 
-// Detection önbelleği — ID bazlı, 2 saniye boyunca ekranda tutar
+// Detection önbelleği — sadece YOLO kaçırdığında kısa süre ekranda tutar
 const _detectionCache = new Map(); // id -> {det, lastSeen}
-const DETECTION_LINGER_MS = 2000;  // Tespit gitmezse bu kadar süre ekranda tut
+const DETECTION_LINGER_MS = 350;   // YOLO boş frame geldiğinde bu kadar tut
 let clearCanvasTimeout;
 
 // Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
 window.updateDetections = function (detections) {
     const now = Date.now();
 
-    // 1. Gelen tespitleri önbelleğe ekle / güncelle
+    // 1. Yeni tespit GELDİYSE → önbelleği tamamen sıfırla, sadece yenileri koy
+    //    Böylece nesne hareket ettiğinde eski kutu pozisyonu kalMAZ.
     if (detections && detections.length > 0) {
+        _detectionCache.clear();
         detections.forEach(det => {
             const key = det.id >= 0 ? det.id : det.class_name + '_' + Math.round(det.bbox[0] * 100);
             _detectionCache.set(key, { det, lastSeen: now });
         });
-    }
-
-    // 2. Süresi dolan tespitleri önbellekten çıkar
-    for (const [key, entry] of _detectionCache.entries()) {
-        if (now - entry.lastSeen > DETECTION_LINGER_MS) {
-            _detectionCache.delete(key);
+    } else {
+        // 2. Tespit GELMEDİYSE → eski tespitleri kısa süre tut (flicker önleme)
+        for (const [key, entry] of _detectionCache.entries()) {
+            if (now - entry.lastSeen > DETECTION_LINGER_MS) {
+                _detectionCache.delete(key);
+            }
         }
     }
 
