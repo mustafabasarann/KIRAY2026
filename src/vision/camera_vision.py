@@ -63,7 +63,6 @@ class CameraVisionProvider(IVisionProvider):
             # PROJECT_ROOT: src/vision/camera_vision.py -> src/vision -> src -> KIRAY2026
             project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             
-            import platform
             # Öncelik: macOS ise .pt (MPS/GPU desteği için — TensorRT Mac'te çalışmaz)
             #          Windows/Linux: .engine (TensorRT) > .onnx > config yolu
             engine_path = os.path.join(project_root, "src", "vision", "best.engine")
@@ -155,7 +154,6 @@ class CameraVisionProvider(IVisionProvider):
         print(f"{'='*60}")
         
         # Runtime'da YAML dosyası üret
-        import platform
         gmc_method = "none" if platform.system() == "Darwin" else "sparseOptFlow"
         
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
