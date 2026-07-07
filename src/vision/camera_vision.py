@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 import os
+import platform
 import time
 from typing import List, Optional
 from ultralytics import YOLO  # YOLO kütüphanesini ekledik
@@ -37,14 +38,24 @@ class CameraVisionProvider(IVisionProvider):
         self._last_dummy_frame = None
         self._last_dummy_frame_time = 0.0
         # Tracking ayarları
-        # BoT-SORT kullanıyoruz: oklüzyon sırasında GMC + Kalman prediction ile ID korunur.
-        self._use_tracker = True
+        # macOS'ta BoT-SORT GMC olmadan ID'leri sürekli artırıyor (5→100+).
+        # macOS'ta predict() + pseudo-ID sistemi kullanıyoruz (kararlı ID: 1, 2, 3...)
+        # Linux/Windows'ta BoT-SORT track() kullanıyoruz.
+        self._use_tracker = (platform.system() != "Darwin")
+        
         # Performans: YOLOv8 için optimal çözünürlük (640x640)
         self._imgsz = 640  # YOLOv8'in en iyi çalıştığı boyut
         
         # Tracker config: Config'deki fiziksel parametrelerden hesaplanmış track_buffer ile
-        # runtime'da üretilen botsort YAML dosyası
+        # runtime'da üretilen botsort YAML dosyası (Linux/Windows için)
         self._tracker_config = self._generate_tracker_config()
+        
+        # --- Kararlı Pseudo-ID Sistemi ---
+        # macOS'ta tracker devre dışı olduğundan ID'leri biz yönetiyoruz.
+        # Linux'ta backup olarak track() kaçırdığında devreye girer.
+        # {cls_id: {'id': int, 'bbox': (x1,y1,x2,y2), 'last_seen': float}}
+        self._pseudo_tracks: dict = {}
+        self._pseudo_id_counter: int = 1
         
         # --- MODEL YÜKLEME ---
         try:
@@ -160,11 +171,11 @@ class CameraVisionProvider(IVisionProvider):
 tracker_type: botsort
 
 # --- ASSOCIATION THRESHOLDS ---
-track_high_thresh: 0.20
+track_high_thresh: 0.15
 track_low_thresh: 0.05
-new_track_thresh: 0.30
+new_track_thresh: 0.15
 track_buffer: {track_buffer}
-match_thresh: 0.75
+match_thresh: 0.60
 fuse_score: true
 
 # --- GLOBAL MOTION COMPENSATION ---
@@ -470,14 +481,40 @@ model: auto
                     cx = int((x1 + x2) / 2)
                     cy = int((y1 + y2) / 2)
                     
-                    # Tracking ID: ByteTrack varsa box.id gelir, yoksa -1 (veya None) olabilir
+                    # Tracking ID: BoT-SORT'tan gelir, yoksa yedek ID sistemi devreye girer
                     tracking_id = -1
                     try:
                         if getattr(box, "id", None) is not None:
-                            # Ultralytics bazen tensor döndürür
                             tracking_id = int(box.id[0]) if hasattr(box.id, "__len__") else int(box.id)
                     except Exception:
                         tracking_id = -1
+                    
+                    # BoT-SORT ID atayamadıysa yedek ID sistemi
+                    if tracking_id == -1:
+                        now_t = time.time()
+                        prev = self._pseudo_tracks.get(cls_id)
+                        if prev is not None:
+                            # IoU hesapla — aynı nesne mi?
+                            px1, py1, px2, py2 = prev['bbox']
+                            ix1 = max(x1, px1); iy1 = max(y1, py1)
+                            ix2 = min(x2, px2); iy2 = min(y2, py2)
+                            inter = max(0, ix2-ix1) * max(0, iy2-iy1)
+                            area_a = (x2-x1)*(y2-y1)
+                            area_b = (px2-px1)*(py2-py1)
+                            iou = inter / (area_a + area_b - inter + 1e-6)
+                            if iou > 0.20 or (now_t - prev['last_seen']) < 0.5:
+                                # Aynı nesne — eski ID'yi koru
+                                tracking_id = prev['id']
+                            else:
+                                # Farklı nesne — yeni ID ata
+                                tracking_id = self._pseudo_id_counter
+                                self._pseudo_id_counter += 1
+                        else:
+                            # İlk görülme — yeni ID ata
+                            tracking_id = self._pseudo_id_counter
+                            self._pseudo_id_counter += 1
+                        # Güncelle
+                        self._pseudo_tracks[cls_id] = {'id': tracking_id, 'bbox': (x1,y1,x2,y2), 'last_seen': now_t}
                     
                     # Frame boyutlarını al
                     height, width = self.last_frame.shape[:2]
