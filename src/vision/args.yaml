@@ -1,0 +1,94 @@
+# ============================================================
+#  KIRAY2026 — YOLOv8 Eğitim & Çıkarım Konfigürasyonu
+#  Model: best.pt (YOLOv8n, mAP50=0.934)
+#  Sınıflar: balon, drone, f16, helikopter, roket
+# ============================================================
+
+# --- GÖREV & MOD ---
+task: detect
+mode: train
+
+# --- MODEL ---
+model: src/vision/best.pt          # Kendi eğitilmiş modelimiz (fine-tune için)
+
+# --- VERİ SETİ ---
+data: /content/dataset/first_train/data.yaml  # Colab'da dataset yolu (değiştir!)
+
+# --- EĞİTİM PARAMETRELERİ ---
+epochs: 100
+patience: 30                       # 30 epoch iyileşmezse dur (erken durdurma)
+batch: 32                          # Colab T4 GPU için uygun (64 hafıza taşırabilir)
+imgsz: 640                         # YOLOv8 optimal çözünürlük
+workers: 4
+
+# --- CİHAZ ---
+device: '0'                        # GPU 0 (Colab CUDA)
+amp: true                          # FP16 karışık hassasiyet — GPU belleği tasarrufu
+half: false                        # Export için, eğitimde amp kullan
+
+# --- KAYIT ---
+save: true
+save_period: 10                    # Her 10 epoch'ta checkpoint kaydet
+project: /content/drive/MyDrive/KIRAY ORTAK/1. Dataset Eğitimleri
+name: kiray2026_ft                 # Fine-tune sonucu klasör adı
+exist_ok: true
+save_dir: /content/drive/MyDrive/KIRAY ORTAK/1. Dataset Eğitimleri/kiray2026_ft
+
+# --- OPTİMİZASYON ---
+optimizer: AdamW                   # AdamW — küçük fine-tune için SGD'den daha iyi
+lr0: 0.001                         # Fine-tune için düşük başlangıç LR
+lrf: 0.01                          # Son epoch LR = lr0 * lrf
+momentum: 0.937
+weight_decay: 0.0005
+warmup_epochs: 3.0
+warmup_momentum: 0.8
+warmup_bias_lr: 0.1
+cos_lr: true                       # Cosine LR schedule — daha iyi yakınsama
+
+# --- KAYIP FONKSİYONU ---
+box: 7.5
+cls: 0.5
+dfl: 1.5
+
+# --- ÇIKARI PARAMETRELERİ ---
+conf: null                         # Çıkarımda confidence eşiği (Config'den gelir)
+iou: 0.7
+max_det: 300
+
+# --- AUGMENTATION ---
+hsv_h: 0.015
+hsv_s: 0.7
+hsv_v: 0.4
+degrees: 10.0                      # Hafif rotasyon (hava araçları her açıdan gelebilir)
+translate: 0.1
+scale: 0.5
+shear: 2.0
+perspective: 0.0
+flipud: 0.1                        # Dikey flip — drone alçak geçişlerde ters görünebilir
+fliplr: 0.5
+mosaic: 1.0
+mixup: 0.1                         # Mixup augmentation
+copy_paste: 0.1                    # Copy-paste — küçük nesneler için faydalı
+erasing: 0.4
+close_mosaic: 10
+
+# --- TAKİP ---
+tracker: botsort.yaml
+
+# --- DİĞER ---
+pretrained: true
+verbose: true
+seed: 42
+deterministic: true
+single_cls: false
+rect: false
+resume: false
+fraction: 1.0
+profile: false
+freeze: null                       # Katman dondurma (null = tüm katmanlar eğitilir)
+multi_scale: 0.0
+compile: false
+val: true
+split: val
+plots: true
+cache: false
