@@ -141,6 +141,9 @@ class CameraVisionProvider(IVisionProvider):
         print(f"{'='*60}")
         
         # Runtime'da YAML dosyası üret
+        import platform
+        gmc_method = "none" if platform.system() == "Darwin" else "sparseOptFlow"
+        
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         config_dir = os.path.join(project_root, 'config')
         generated_config_path = os.path.join(config_dir, 'botsort_generated.yaml')
@@ -162,7 +165,7 @@ match_thresh: 0.75
 fuse_score: true
 
 # --- GLOBAL MOTION COMPENSATION ---
-gmc_method: sparseOptFlow
+gmc_method: {gmc_method}
 
 # --- ReID ---
 proximity_thresh: 0.5
