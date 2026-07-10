@@ -19,7 +19,7 @@ def sample_detection():
     
     return Detection(
         id=1,
-        class_name=TargetType.UAV,
+        class_name=TargetType.DRONE,
         confidence=0.85,
         bbox=(100, 150, 200, 250),
         center=(150, 200),

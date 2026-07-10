@@ -3,8 +3,9 @@
 # ============================================================
 # Platform notları:
 #   macOS (Apple Silicon): torch MPS (Metal) otomatik kullanılır
-#   Windows (NVIDIA GPU): CUDA sürümü için setup.py kullan:
-#       python setup.py
+#       kurulum: make setup   (veya pip install -r requirements.txt)
+#   Windows (NVIDIA GPU): CUDA 12.6 torch için:
+#       setup.bat   (veya python scripts/setup_environment.py)
 #   Windows (CPU only): Bu dosyayla normal pip install yapılabilir
 
 # GUI Framework

@@ -1,0 +1,244 @@
+# KIRAY2026 — Hava Savunma Sistemi
+
+TEKNOFEST **2026 Çelikkubbe Hava Savunma Sistemleri Yarışması** için geliştirilmiş, YOLO tabanlı görüntü işleme ile hedef tespit/takip yapan ve step motorlu pan-tilt tareti süren siber-fiziksel bir sistemdir. macOS (Apple Silicon/MPS) ve Windows (NVIDIA CUDA veya CPU) üzerinde çalışır.
+
+---
+
+## 1. Sistem Mimarisi
+
+Üç ana katman birbirine bağlı çalışır:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  FRONTEND (PySide6 + QWebEngineView)                        │
+│  HTML/JS arayüz ─ QWebChannel köprüsü ─ MJPEG video akışı   │
+└──────────────────────────┬──────────────────────────────────┘
+                           │ WebBridge (JS ↔ Python)
+┌──────────────────────────▼──────────────────────────────────┐
+│  BACKEND (Python)                                           │
+│  Controller ─ Strateji katmanı (Tracking / Scanning)        │
+│  VisionWorker (QThread) ─ YOLO + BoT-SORT ─ MJPEG Server    │
+└──────────────────────────┬──────────────────────────────────┘
+                           │ Seri Port (USB, 115200 baud)
+┌──────────────────────────▼──────────────────────────────────┐
+│  GÖMÜLÜ SİSTEM (Arduino, C++)                               │
+│  2× AccelStepper (azimuth/elevation) ─ HC-SR04 sonar        │
+│  Ateşleme rölesi (FIRE_PIN) ─ 10 Hz telemetri               │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Veri akışı:** Kamera → `CameraVisionProvider` (YOLO tespit + BoT-SORT takip) → `VisionWorker` → `Controller.update()` → aktif strateji hız/ateş kararı üretir → seri port üzerinden Arduino'ya `SPD`/`FIRE` komutu gider. Aynı anda kareler MJPEG sunucusundan (`http://127.0.0.1:8767/video_feed`) arayüze akar; tespit kutuları ve telemetri QWebChannel/JS üzerinden çizilir.
+
+---
+
+## 2. Dizin Yapısı
+
+```
+KIRAY2026/
+├── src/
+│   ├── app.py                    # Giriş noktası: python -m src.app
+│   ├── config.py                 # Merkezi konfigürasyon (.env okur)
+│   ├── backend/
+│   │   ├── controller.py         # Ana kontrolcü: seri port, mod yönetimi, yasak bölgeler
+│   │   └── strategies/
+│   │       ├── base_strategy.py
+│   │       ├── tracking_strategy.py   # Aşama 2: PID'li tam otonom takip + oklüzyon coast
+│   │       └── scanning_strategy.py   # Aşama 3: hedef tipi/mesafe kurallı seçmeli otonom
+│   ├── vision/
+│   │   ├── camera_vision.py      # Kamera + YOLO + BoT-SORT (MPS/CUDA/CPU otomatik)
+│   │   ├── vision_worker.py      # QThread: kare al → tespit et → sinyal yay
+│   │   └── mjpeg_server.py       # Yerel MJPEG HTTP sunucusu (port 8767)
+│   ├── frontend/
+│   │   ├── web_main_window.py    # QWebEngineView ana pencere
+│   │   ├── web_bridge.py         # QWebChannel köprüsü (JS slot'ları)
+│   │   └── static/               # index.html, app.js, styles.css
+│   ├── common/
+│   │   ├── types.py              # SystemMode, TargetType, Detection, SystemState
+│   │   └── interfaces.py         # IVisionProvider, IController (ABC)
+│   └── utils/logger.py
+├── firmware/main/main.ino        # Arduino gömülü yazılım
+├── models/best.pt                # Eğitilmiş YOLO ağırlıkları
+├── config/botsort_kiray.yaml     # Elle yazılmış BoT-SORT fallback config
+│   (botsort_generated.yaml runtime'da otomatik üretilir)
+├── scripts/
+│   ├── setup_environment.py      # Platform-aware kurulum (CUDA/MPS/CPU)
+│   └── test_cameras.py           # Kamera index tarayıcı (0-5)
+├── docs/                         # Şartname, API sözleşmesi, proje dokümanı
+├── Makefile                      # macOS/Linux komutları
+├── run.bat / setup.bat           # Windows komutları
+├── requirements.txt
+└── .env / .env.example           # Ortam değişkenleri
+```
+
+---
+
+## 3. Kurulum
+
+Önkoşul: **Python 3.10+** (Windows'ta "Add to PATH" işaretli kurulmalı).
+
+### macOS (Apple Silicon önerilir)
+
+```bash
+cd KIRAY2026
+make setup          # veya: python3 scripts/setup_environment.py
+cp .env.example .env
+make run            # veya: python3 -m src.app
+```
+
+PyTorch, Apple Silicon'da **MPS (Metal)** GPU'yu otomatik kullanır — model yüklenince konsolda "Model Apple Metal (GPU) üzerinde çalışıyor" görürsünüz.
+
+### Windows
+
+```bat
+cd KIRAY2026
+setup.bat           REM veya: python scripts\setup_environment.py
+copy .env.example .env
+run.bat             REM veya: python -m src.app
+```
+
+Kurulum scripti `nvidia-smi` ile NVIDIA GPU arar:
+- GPU varsa → **CUDA 12.6** uyumlu `torch 2.9.1` kurulur (cu126 wheel).
+- GPU yoksa → CPU torch kurulur (tespit hızı düşer, sistem yine çalışır).
+
+> Not: torch 2.9.x için cu121 wheel'i yoktur; script cu126 kullanır. NVIDIA sürücünüzün güncel olduğundan emin olun.
+
+### Kurulum doğrulama
+
+Script sonunda torch sürümü ile CUDA/MPS durumu yazdırılır. Kameraları test etmek için: `make check-cameras` (macOS) / `python scripts\test_cameras.py` (Windows).
+
+---
+
+## 4. Konfigürasyon (`.env`)
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `SERIAL_PORT` | `AUTO` | `AUTO`: portu otomatik bul. Manuel: macOS `/dev/tty.usbmodemXXXX`, Windows `COM7` |
+| `SERIAL_BAUD` | `115200` | Arduino ile aynı olmalı |
+| `CAMERA_INDEX` | `0` | `test_cameras.py` çıktısına göre ayarlayın |
+| `CAMERA_WIDTH/HEIGHT/FPS` | `960/600/80` | AR0234 global-shutter kamera için |
+| `YOLO_CONF_THRESHOLD` | `0.5` | Tespit güven eşiği |
+| `YOLO_DEVICE` | `auto` | `auto`/`cpu`/`cuda`/`mps` |
+| `OBSTACLE_WIDTH_M` | `1.5` | Pistteki engel genişliği — **yarışma günü ölçüp güncelleyin** |
+| `TARGET_SPEED_MS` | `3.0` | Hedefin tahmini hızı (m/s) — yarışma günü gözlemleyin |
+| `SAFETY_MULTIPLIER` | `1.5` | Oklüzyon hesabı güvenlik çarpanı |
+| `LOG_LEVEL` | `INFO` | DEBUG/INFO/WARNING/ERROR |
+
+### Oklüzyon (engel arkası) hesabı
+
+Hedef engel arkasından geçerken kaybolur; `config.py` fiziksel parametrelerden tracker ayarlarını **otomatik hesaplar**:
+
+```
+T_gizli        = OBSTACLE_WIDTH_M / TARGET_SPEED_MS      (saniye)
+frames_hidden  = T_gizli × CAMERA_FPS
+track_buffer   = ceil(frames_hidden × SAFETY_MULTIPLIER)  → BoT-SORT ID koruma süresi
+grace_period   = ceil(frames_hidden × 0.6)                → TrackingStrategy coast süresi
+```
+
+Bu değerlerle her başlatmada `config/botsort_generated.yaml` üretilir. Yarışma günü sadece `.env`'deki fiziksel değerleri güncellemek yeterlidir.
+
+---
+
+## 5. Çalışma Modları
+
+| Mod | Adı | Davranış |
+|---|---|---|
+| `IDLE` | Boşta | Motor hareketi yok, sadece izleme. Hedef kilidi sıfırlanır. |
+| `ASAMA_1` | Manuel | Arayüzdeki joystick/klavye ile doğrudan motor hız kontrolü (±4000 adım/s). |
+| `ASAMA_2` | Tam Otonom (Tracking) | Merkeze en yakın düşman hedefe kilitlenir, PID ile merkezde tutar. Hedef `MIN_ENGAGEMENT_DISTANCE` (5 m) dışındaysa ateş. Oklüzyonda grace period boyunca son hızla "coast" eder, tracker ID'yi geri eşleştirirse kesintisiz devam eder. ALLY_PLANE asla vurulmaz. |
+| `ASAMA_3` | Seçmeli Otonom (Scanning) | Hedef tipi bazlı angajman kuralları: her tip için min–max mesafe aralığı ve aktif/pasif durumu arayüzden ayarlanır. Otonom/manuel ateş seçilebilir. |
+
+### Hedef sınıfları (YOLO class → TargetType)
+
+`0: SAVAS_UCAGI, 1: HELIKOPTER, 2: BALISTIK, 3-4: DRONE, 5: ALLY_PLANE` (+ BALON, UNKNOWN). Dost (ALLY_PLANE) tüm otonom modlarda angajman dışıdır.
+
+### Güvenlik mekanizmaları
+
+- **ARM/DISARM**: Sistem varsayılan DISARMED açılır; ateş için arayüzden ARM gerekir.
+- **Harekete yasak bölge**: Pan/tilt açı limitleri dışına motor komutu engellenir (manuel + otonom).
+- **Atışa yasak bölge**: Taret izin verilen açı aralığının dışındayken `FIRE` komutu bloklanır.
+- Grace period (oklüzyon) sırasında ateş edilmez.
+
+---
+
+## 6. Seri Haberleşme Protokolü (PC ↔ Arduino)
+
+115200 baud, komutlar `;` ile biter. Detay: `docs/API_CONTRACT.md`.
+
+**PC → Arduino:**
+
+| Komut | Format | Açıklama |
+|---|---|---|
+| Hız | `SPD:az,el;` | Motor hızları (adım/s) |
+| Ateş | `FIRE:1;` | Ateşleme rölesini tetikle |
+| PID | `PID:kp1,ki1,kd1,kp2,ki2,kd2;` | PID parametreleri |
+| Motor profili | `MTR:az_max,el_max,deadzone,smoothing,accel,brake;` | Sürüş profili |
+
+**Arduino → PC (10 Hz):**
+
+| Veri | Format | Açıklama |
+|---|---|---|
+| Telemetri | `STS:az,el,dist;` | Motor pozisyonları (adım) + sonar mesafesi (m) |
+
+**Gömülü yazılım (`firmware/main/main.ino`):** 2× AccelStepper (max 4000 adım/s), non-blocking HC-SR04 state-machine (motor titremesini önler), her `loop()` iterasyonunda `runSpeed()` çağrısı, seri okuma sırasında bile motor interleave edilir.
+
+---
+
+## 7. Platform Desteği (Mac & Windows)
+
+Kod tabanı her iki platformda da çalışacak şekilde platform-aware'dir:
+
+| Bileşen | macOS | Windows |
+|---|---|---|
+| YOLO cihazı | MPS (Metal) otomatik | CUDA otomatik, yoksa CPU |
+| Kamera backend | Varsayılan (AVFoundation otomatik seçilir) | `CAP_DSHOW` (hızlı açılış, güvenilir FourCC) |
+| Kamera FourCC | Zorlanmaz (AVFoundation desteklemez) | `YUY2` zorlanır |
+| Seri port otomatik bulma | `usbmodem`, `usbserial`, `tty.`, `cu.` desenleri | `COM` portlarında `Arduino`, `CH340`, `CP210`, `FTDI`, `USB Serial` açıklamaları |
+| Seri port açma | `dsrdtr=True` (stabil) | varsayılan ayarlar (`dsrdtr` CH340 klonlarda sorun çıkarır) |
+| PyTorch kurulumu | standart pip (MPS dahili) | GPU varsa cu126 index, yoksa CPU |
+| Çalıştırma | `make run` | `run.bat` |
+| Kurulum | `make setup` | `setup.bat` |
+
+Her iki platformda da backend açılamazsa varsayılan OpenCV backend'ine otomatik fallback yapılır; seri cihaz bulunamazsa sistem donanımsız (kamera + arayüz) modda çalışmaya devam eder.
+
+---
+
+## 8. Performans Notları
+
+- YOLO çıkarımı 640×640'ta yapılır (hız/doğruluk dengesi).
+- Tracker'a `conf=0.05` ile düşük güvenli tespitler de iletilir (BoT-SORT low-score recovery, oklüzyon direnci); kullanıcıya/karar katmanına yalnızca `YOLO_CONF_THRESHOLD` üzeri tespitler gider.
+- BoT-SORT `sparseOptFlow` GMC ile kamera hareketi kompanse edilir (taret dönerken ID kayması azalır).
+- Video akışı QWebChannel yerine MJPEG HTTP stream ile taşınır (IPC/Base64 darboğazı yok); önizleme 640×400'e `INTER_NEAREST` ile küçültülür.
+- GPU'da tespit aralığı 1 ms, CPU'da 200 ms'ye düşürülür (`vision_worker.py`).
+
+---
+
+## 9. Komutlar
+
+| İşlem | macOS/Linux | Windows |
+|---|---|---|
+| Çalıştır | `make run` | `run.bat` |
+| Kurulum | `make setup` | `setup.bat` |
+| Test | `make test` | `python -m pytest tests\ -v` |
+| Lint | `make lint` | `python -m ruff check src\ tests\` |
+| Kamera tara | `make check-cameras` | `python scripts\test_cameras.py` |
+| Temizlik | `make clean` | — |
+
+---
+
+## 10. Sorun Giderme
+
+- **"UYGUN CİHAZ BULUNAMADI"** → Arduino USB'ye takılı mı? `.env`'de `SERIAL_PORT`'u elle girin (Windows: Aygıt Yöneticisi → Bağlantı Noktaları; macOS: `ls /dev/tty.usb*`). CH340 klon kartlarda Windows'a sürücü kurmanız gerekebilir.
+- **Kamera açılmıyor (macOS)** → 1) Sistem Ayarları → Gizlilik ve Güvenlik → Kamera'dan Terminal/iTerm/IDE'ye izin verin (uygulamayı yeniden başlatın). 2) iPhone Continuity Camera index 0'ı işgal edebilir; `test_cameras.py` ile tarayıp `.env`'de `CAMERA_INDEX` değiştirin.
+- **Kamera açılmıyor (Windows)** → `test_cameras.py` ile doğru index'i bulun; başka bir uygulama kamerayı kullanıyor olabilir.
+- **"Model CPU üzerinde çalışıyor" (yavaş)** → NVIDIA'da `setup.bat`'i yeniden çalıştırın (cu126 torch kurulmalı); `python -c "import torch; print(torch.cuda.is_available())"` ile doğrulayın.
+- **Arayüzde video yok** → 8767 portu başka uygulama tarafından kullanılıyor olabilir (`config.py → MJPEG_PORT` değiştirin).
+- **Model dosyası bulunamadı** → `models/best.pt` mevcut olmalı; yoksa sistem tespitsiz (sadece video) çalışır.
+
+---
+
+## 11. İlgili Dokümanlar
+
+- `docs/API_CONTRACT.md` — modül arayüzleri ve seri protokol sözleşmesi
+- `docs/KIRAY_Proje_Dokumani.md` — detaylı teknik analiz
+- `docs/2026_Çelikkubbe_..._Şartname_TR_v1.3.pdf` — yarışma şartnamesi
+- `firmware/README.md` — gömülü yazılım notları

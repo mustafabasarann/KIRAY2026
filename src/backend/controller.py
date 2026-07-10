@@ -1,3 +1,4 @@
+import sys
 import time
 import serial
 import serial.tools.list_ports
@@ -93,15 +94,23 @@ class Controller(IController):
             target_port = self.SERIAL_PORT_MANUAL
             
         else:
-            # 2. Otomatik Port Arama
+            # 2. Otomatik Port Arama (Platform-aware)
             ports = list(serial.tools.list_ports.comports())
-            
-            # Mac için genelde /dev/tty.usbmodem, /dev/ttyUSB veya /dev/cu.usbmodem
-            possible_patterns = [
-                "usbmodem", "usbserial", "USB", "Teensy", "Arduino", "Serial", 
-                "tty.", "cu."
-            ]
-            
+
+            if sys.platform == "win32":
+                # Windows: COM portları. Açıklamada Arduino, USB Serial,
+                # CH340 (klon kartlar), CP210x, FTDI gibi ifadeler geçer.
+                possible_patterns = [
+                    "Arduino", "Teensy", "USB Serial", "USB-SERIAL",
+                    "CH340", "CH9102", "CP210", "FTDI", "USB", "Serial"
+                ]
+            else:
+                # macOS/Linux: /dev/tty.usbmodem, /dev/cu.usbserial, /dev/ttyUSB vb.
+                possible_patterns = [
+                    "usbmodem", "usbserial", "USB", "Teensy", "Arduino", "Serial",
+                    "tty.", "cu.", "ttyUSB", "ttyACM"
+                ]
+
             print("Mevcut Portlar:")
             for p in ports:
                 print(f" - {p.device} | {p.description}")
@@ -111,16 +120,21 @@ class Controller(IController):
                         # Bluetooth ve Debug portlarını filtrele
                         if any(x in p.device or x in p.description for x in ["Bluetooth", "debug-console", "wlan-debug"]):
                             continue
-                            
+
                         target_port = p.device
                         break
                 if target_port:
                     break
-        
+
         if target_port:
             try:
-                # Mac/Linux: dsrdtr=True, rtscts=False genellikle Arduino ile daha stabil çalışır
-                self.serial_port = serial.Serial(target_port, Config.SERIAL_BAUD, timeout=Config.SERIAL_TIMEOUT, dsrdtr=True)
+                if sys.platform == "win32":
+                    # Windows: dsrdtr bazı sürücülerde (özellikle CH340 klonlar)
+                    # yazma hatalarına yol açar; varsayılan ayarlarla aç.
+                    self.serial_port = serial.Serial(target_port, Config.SERIAL_BAUD, timeout=Config.SERIAL_TIMEOUT)
+                else:
+                    # Mac/Linux: dsrdtr=True genellikle Arduino ile daha stabil çalışır
+                    self.serial_port = serial.Serial(target_port, Config.SERIAL_BAUD, timeout=Config.SERIAL_TIMEOUT, dsrdtr=True)
                 print(f"[Controller] Bağlandı: {target_port}")
                 time.sleep(2) # Arduino reset beklemesi
             except Exception as e:

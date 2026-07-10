@@ -32,12 +32,12 @@ class WebMainWindow(QMainWindow):
         self.resize(1400, 900)
         self.showFullScreen()
 
-        
+
         # 1. Initialize System Components
         self.vision_provider = CameraVisionProvider()
         self.controller = Controller(vision_provider=self.vision_provider)
         
-        # 2. MJPEG Stream Server
+        # 2. MJPEG Stream Server: motionJPG (her kare kendi başına JPEG resmidir)
         self.mjpeg_server = MJPEGServer(
             host=Config.MJPEG_HOST,
             port=Config.MJPEG_PORT,
@@ -71,10 +71,10 @@ class WebMainWindow(QMainWindow):
         self._mjpeg_init_timer.timeout.connect(self._init_mjpeg_in_js)
         self._mjpeg_init_timer.start(2000)  # 2 saniye sonra (sayfa yüklenme süresi)
 
-        # 10. Start camera
+        # 10. Start camera (index .env'deki CAMERA_INDEX ile ayarlanır)
         try:
-            self.vision_provider.start_stream(0)
-            print("[WebMainWindow] Kamera (Index 0) başlatılıyor...")
+            self.vision_provider.start_stream(Config.CAMERA_INDEX)
+            print(f"[WebMainWindow] Kamera (Index {Config.CAMERA_INDEX}) başlatılıyor...")
         except Exception as e:
             print(f"Kamera başlatma hatası: {e}")
         

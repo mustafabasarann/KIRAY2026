@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 import os
+import sys
 import time
 from typing import List, Optional
 from ultralytics import YOLO  # YOLO kütüphanesini ekledik
@@ -201,19 +202,64 @@ model: auto
         else:
             self.current_mode = str(mode)
 
+    @staticmethod
+    def _get_backend_candidates():
+        """
+        Platforma göre denenecek OpenCV backend listesi (sırayla).
+        - Windows : CAP_DSHOW (hızlı açılır) → varsayılan (MSMF)
+        - macOS   : VARSAYILAN (OpenCV zaten AVFoundation seçer;
+                    backend'i elle zorlamak bazı kurulumlarda kamerayı açamıyor)
+        - Linux   : CAP_V4L2 → varsayılan
+        """
+        if sys.platform == "win32":
+            return [cv2.CAP_DSHOW, None]
+        elif sys.platform == "darwin":
+            return [None]  # macOS: varsayılan backend en güvenilir yol
+        else:
+            return [cv2.CAP_V4L2, None]
+
+    def _try_open(self, source: int):
+        """
+        Backend adaylarını sırayla dener; açılan VE gerçekten kare veren
+        ilk VideoCapture'ı döndürür. isOpened()=True olup read()'in
+        başarısız olduğu durumlara karşı test okuması yapılır.
+        """
+        for backend in self._get_backend_candidates():
+            cap = cv2.VideoCapture(source) if backend is None else cv2.VideoCapture(source, backend)
+            if not cap.isOpened():
+                cap.release()
+                continue
+            ret, _ = cap.read()  # Doğrulama okuması
+            if ret:
+                return cap
+            print(f"Uyarı: Kamera {source} açıldı ama kare vermedi (backend={backend}), sonraki deneniyor...")
+            cap.release()
+        return None
+
     def start_stream(self, source: int = 0) -> None:
-        """Kamera akışını başlatır."""
+        """Kamera akışını başlatır (platform-aware, doğrulama okumalı)."""
         if self.cap is not None:
             self.cap.release()
-        
+
         try:
-            self.cap = cv2.VideoCapture(source)
-            if not self.cap.isOpened():
+            self.cap = self._try_open(source)
+
+            if self.cap is None:
                 print(f"Hata: Kamera kaynağı {source} açılamadı")
-                self.cap = None
+                if sys.platform == "darwin":
+                    print("  → macOS İpucu 1: Sistem Ayarları > Gizlilik ve Güvenlik > Kamera'dan")
+                    print("    Terminal/IDE uygulamasına kamera izni verildiğinden emin olun.")
+                    print("  → macOS İpucu 2: iPhone (Continuity Camera) index 0'ı işgal edebilir;")
+                    print("    .env dosyasında CAMERA_INDEX=1 deneyin (tarama: make check-cameras).")
             else:
-                # Yeni AR0234 için Sıkıştırılmamış YUY2 (YUYV) Formatını Zorla
-                self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'YUYV'))
+                # FourCC zorlaması SADECE Windows/Linux'ta yapılır.
+                # macOS/AVFoundation FourCC set'ini desteklemez ve
+                # zorlamak kamerayı bozabilir — Mac'te dokunmuyoruz.
+                if sys.platform == "win32":
+                    # AR0234 için sıkıştırılmamış format (DirectShow adı: YUY2)
+                    self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'YUY2'))
+                elif sys.platform.startswith("linux"):
+                    self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'YUYV'))
 
                 # Kamera çözünürlüğünü Config'den ayarla
                 self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, Config.CAMERA_WIDTH)

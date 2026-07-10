@@ -32,3 +32,6 @@ logs/*.log
 
 # Environment
 .env
+
+# Docs
+docs/GELISTIRME_PLANI.md

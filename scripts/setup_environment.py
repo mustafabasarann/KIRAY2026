@@ -30,6 +30,18 @@ def run(cmd, desc=""):
     return result.returncode == 0
 
 
+def has_nvidia_gpu():
+    """nvidia-smi ile NVIDIA GPU var mı kontrol et (yoksa çökmez)."""
+    try:
+        result = subprocess.run(
+            ["nvidia-smi"], capture_output=True, text=True
+        )
+        return result.returncode == 0
+    except (FileNotFoundError, OSError):
+        # nvidia-smi PATH'te yok (GPU'suz Windows / macOS)
+        return False
+
+
 def is_cuda_available():
     """Sistemde NVIDIA CUDA desteği var mı kontrol et."""
     try:
@@ -37,10 +49,7 @@ def is_cuda_available():
         return torch.cuda.is_available()
     except ImportError:
         # torch henüz kurulu değil, nvidia-smi ile kontrol et
-        result = subprocess.run(
-            ["nvidia-smi"], capture_output=True, text=True
-        )
-        return result.returncode == 0
+        return has_nvidia_gpu()
 
 
 def get_platform():
@@ -68,8 +77,10 @@ def main():
         "PySide6==6.10.1",
         "opencv-python==4.13.0.90",
         "ultralytics==8.4.7",
+        "supervision==0.27.0",
         "pyserial==3.5",
         "numpy==2.2.6",
+        "python-dotenv==1.0.1",
     ]
     run(
         [py, "-m", "pip", "install", "--upgrade", "pip"],
@@ -90,21 +101,18 @@ def main():
 
     elif plat in ("windows", "linux"):
         print(f"\n[{plat.upper()}] NVIDIA GPU kontrolü yapılıyor...")
-        
-        # nvidia-smi varlığını kontrol et
-        nvidia_check = subprocess.run(
-            ["nvidia-smi"], capture_output=True, text=True
-        )
 
-        if nvidia_check.returncode == 0:
-            print("✅ NVIDIA GPU tespit edildi! CUDA 12.1 torch kuruluyor...")
+        if has_nvidia_gpu():
+            # NOT: torch 2.9.1 için CUDA wheel'leri cu126 / cu128 olarak yayınlanır
+            # (cu121 wheel'i torch 2.9.x için mevcut DEĞİLDİR).
+            print("✅ NVIDIA GPU tespit edildi! CUDA 12.6 torch kuruluyor...")
             run(
                 [
                     py, "-m", "pip", "install",
                     "torch==2.9.1", "torchvision==0.24.1",
-                    "--index-url", "https://download.pytorch.org/whl/cu121"
+                    "--index-url", "https://download.pytorch.org/whl/cu126"
                 ],
-                "PyTorch CUDA 12.1 kuruluyor"
+                "PyTorch CUDA 12.6 kuruluyor"
             )
         else:
             print("⚠️  NVIDIA GPU bulunamadı. CPU sürümü kuruluyor (yavaş çalışabilir)...")
@@ -138,7 +146,10 @@ def main():
 
     print(f"\n{'*'*60}")
     print("  Kurulum tamamlandı! Uygulamayı başlatmak için:")
-    print("  python main_gui.py")
+    if plat == "windows":
+        print("  run.bat   (veya: python -m src.app)")
+    else:
+        print("  make run  (veya: python3 -m src.app)")
     print(f"{'*'*60}\n")
 
 
