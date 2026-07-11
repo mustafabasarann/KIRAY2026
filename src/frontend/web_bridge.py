@@ -94,16 +94,26 @@ class WebBridge(QObject):
         print(f"[WebBridge] Hedef seçildi: {target_id}")
     
     @Slot()
-    def arm(self):
-        """Sistemi arm et"""
+    def arm_system(self):
+        """Sistemi arm et — JS: backend.arm_system()"""
         self.controller._is_armed = True
         print("[WebBridge] Sistem ARMED")
     
     @Slot()
-    def disarm(self):
-        """Sistemi disarm et"""
+    def disarm_system(self):
+        """Sistemi disarm et — JS: backend.disarm_system()"""
         self.controller._is_armed = False
         print("[WebBridge] Sistem DISARMED")
+    
+    @Slot()
+    def arm(self):
+        """arm_system alias — JS bazı yerlerde backend.arm() çağırıyor (uyumsuzluk fix)"""
+        self.arm_system()
+    
+    @Slot()
+    def disarm(self):
+        """disarm_system alias — JS bazı yerlerde backend.disarm() çağırıyor (uyumsuzluk fix)"""
+        self.disarm_system()
     
     @Slot(float)
     def set_min_fire_distance(self, distance: float):

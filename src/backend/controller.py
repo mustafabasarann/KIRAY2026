@@ -39,6 +39,11 @@ class Controller(IController):
         
         # Callback for visual feedback (simülasyon için)
         self.on_fire_callback = None
+        
+        # O-4: Son gönderilen SPD komutu (tekrar eden dur komutu spam'ini önler)
+        self._last_spd_sent = None
+        # O-6: VisionWorker'dan güncellenen gerçek FPS (HUD/telemetri için)
+        self._current_fps = 0.0
 
         # Ayarlar (Config)
         self.MAX_RANGE_M = 150.0 
@@ -110,7 +115,7 @@ class Controller(IController):
                     "usbmodem", "usbserial", "USB", "Teensy", "Arduino", "Serial",
                     "tty.", "cu.", "ttyUSB", "ttyACM"
                 ]
-
+            
             print("Mevcut Portlar:")
             for p in ports:
                 print(f" - {p.device} | {p.description}")
@@ -136,7 +141,7 @@ class Controller(IController):
                     # Mac/Linux: dsrdtr=True genellikle Arduino ile daha stabil çalışır
                     self.serial_port = serial.Serial(target_port, Config.SERIAL_BAUD, timeout=Config.SERIAL_TIMEOUT, dsrdtr=True)
                 print(f"[Controller] Bağlandı: {target_port}")
-                time.sleep(2) # Arduino reset beklemesi
+                time.sleep(2) # Arduino/Teensy reset beklemesi
             except Exception as e:
                 print(f"[Controller] Bağlantı Hatası ({target_port}): {e}")
                 self.serial_port = None
@@ -168,14 +173,13 @@ class Controller(IController):
             try:
                 parts = content.split(',')
                 if len(parts) == 3:
-                    self._azimuth = float(parts[0])
-                    self._elevation = float(parts[1])
+                    # H-01 FIX: Firmware currentPosition() ADIM gönderiyor.
+                    # Yasak bölge kontrolleri DERECE ile çalıştığı için burada çevrilir.
+                    self._azimuth = float(parts[0]) / Config.STEPS_PER_DEGREE
+                    self._elevation = float(parts[1]) / Config.STEPS_PER_DEGREE
                     self._last_distance_measure = float(parts[2])
             except ValueError:
                 pass
-        # NOT: Arduino currentPosition() adım cinsinden gönderiyor.
-        # Gerçek açı (derece) dönüşümü gerekiyorsa burada yapılmalı:
-        # self._azimuth = steps_to_degrees(raw_az)
 
     def _send_command(self, cmd: str):
         """Seri porta komut gönderir"""
@@ -232,6 +236,8 @@ class Controller(IController):
         # Serial'a iletme
         cmd = f"SPD:{az_speed:.2f},{el_speed:.2f};"
         self._send_command(cmd)
+        # O-4: manuel komutu da hafızaya al (mod geçişinde tutarlılık)
+        self._last_spd_sent = (round(az_speed, 1), round(el_speed, 1))
 
     def select_target(self, target_id: int) -> None:
         self._locked_target_id = target_id
@@ -295,14 +301,25 @@ class Controller(IController):
                 el_speed = 0.0
                 logger.warning("Otonom mod: Harekete yasak bölge! Motor komutu engellendi.")
             
-            cmd = f"SPD:{az_speed:.1f},{el_speed:.1f};"
-            self._send_command(cmd)
+            self._send_spd(az_speed, el_speed)
         else:
-            self._send_command("SPD:0.0,0.0;")
+            # O-4: Hedef yok → dur. Ama zaten durduysak tekrar gönderme (spam önle).
+            self._send_spd(0.0, 0.0)
 
         # 2. Ateş Et (fire() içinde atışa yasak bölge kontrolü zaten var)
         if should_fire:
             self.fire()
+
+    def _send_spd(self, az_speed: float, el_speed: float):
+        """O-4: SPD komutunu yalnızca değiştiyse gönderir (seri hat spam'ini önler).
+        Hareketli hızlar her zaman gönderilir; tekrarlanan '0.0,0.0' bir kez gider."""
+        key = (round(az_speed, 1), round(el_speed, 1))
+        # Sıfır olmayan komutları her zaman gönder (motorun güncel hız alması için);
+        # sadece tekrarlanan dur komutunu (0,0) bir kez gönder.
+        if key == (0.0, 0.0) and self._last_spd_sent == (0.0, 0.0):
+            return
+        self._send_command(f"SPD:{az_speed:.1f},{el_speed:.1f};")
+        self._last_spd_sent = key
 
     def set_tracking_min_distance(self, distance: float) -> None:
         """Tracking stratejisi için minimum angajman mesafesini ayarla"""
@@ -429,10 +446,17 @@ class Controller(IController):
     def fire(self):
         """Ateş komutu gönder"""
         if self._is_armed:
+            # H-05 FIX: Cooldown — FIRE spam önleyici (80 Hz karar döngüsüne karşı)
+            now = time.time()
+            if now - getattr(self, '_last_fire_time', 0.0) < Config.FIRE_COOLDOWN_S:
+                return
+            
             # Atışa yasak bölge kontrolü
             if self._is_in_fire_restricted_zone():
                 logger.warning(f"ATIŞ ENGELLENDİ! Yasak bölge. Az: {self._azimuth:.1f}°, El: {self._elevation:.1f}°")
                 return
+            
+            self._last_fire_time = now
             
             target_id = self._locked_target_id
             
@@ -444,6 +468,10 @@ class Controller(IController):
             if self.on_fire_callback and target_id is not None:
                 self.on_fire_callback(target_id) 
 
+    def set_fps(self, fps: float) -> None:
+        """O-6: VisionWorker ölçülen gerçek FPS'i buraya yazar (HUD/telemetri)."""
+        self._current_fps = fps
+
     def get_state(self) -> SystemState:
         return SystemState(
             mode=self._mode,
@@ -452,5 +480,5 @@ class Controller(IController):
             distance_measure=self._last_distance_measure,
             locked_target_id=self._locked_target_id,
             is_armed=self._is_armed,
-            fps=30.0
+            fps=self._current_fps
         )

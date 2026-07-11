@@ -326,12 +326,12 @@ body {
 }
 
 .start-stop-btn.running {
-    background: linear-gradient(180deg, #39FF14 0%, #32CD32 100%);
-    border: 2px solid #50FF30;
+    background: linear-gradient(180deg, #FF2222 0%, #CC0000 100%);
+    border: 2px solid #FF4444;
     box-shadow:
-        0 0 15px rgba(57, 255, 20, 0.5),
-        0 0 30px rgba(57, 255, 20, 0.3);
-    animation: running-glow 2s ease-in-out infinite;
+        0 0 15px rgba(255, 34, 34, 0.6),
+        0 0 30px rgba(255, 0, 0, 0.3);
+    animation: emergency-glow 1s ease-in-out infinite;
 }
 
 .start-stop-btn.stopped {
@@ -351,19 +351,19 @@ body {
     transform: scale(0.95);
 }
 
-@keyframes running-glow {
+@keyframes emergency-glow {
 
     0%,
     100% {
         box-shadow:
-            0 0 15px rgba(57, 255, 20, 0.5),
-            0 0 30px rgba(57, 255, 20, 0.3);
+            0 0 15px rgba(255, 34, 34, 0.6),
+            0 0 30px rgba(255, 0, 0, 0.3);
     }
 
     50% {
         box-shadow:
-            0 0 20px rgba(57, 255, 20, 0.7),
-            0 0 40px rgba(57, 255, 20, 0.5);
+            0 0 25px rgba(255, 34, 34, 0.9),
+            0 0 50px rgba(255, 0, 0, 0.6);
     }
 }
 

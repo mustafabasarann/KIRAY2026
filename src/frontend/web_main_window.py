@@ -26,15 +26,20 @@ class WebMainWindow(QMainWindow):
     MJPEG stream ile video akışı, QWebChannel ile kontrol iletişimi.
     """
     
-    def __init__(self):
+    def __init__(self, use_sim: bool = False):
         super().__init__()
-        self.setWindowTitle("KIRAY 2026 - Hava Savunma Sistemi")
+        self.setWindowTitle("KIRAY 2026 - Hava Savunma Sistemi" + (" [SİM]" if use_sim else ""))
         self.resize(1400, 900)
-        self.showFullScreen()
+        self.show()  # Windowed mode (showFullScreen() yerine)
 
 
         # 1. Initialize System Components
-        self.vision_provider = CameraVisionProvider()
+        # --sim: Gazebo MJPEG akışı; aksi halde gerçek USB/endüstriyel kamera.
+        if use_sim:
+            from ..vision.gazebo_vision import GazeboVisionProvider
+            self.vision_provider = GazeboVisionProvider()
+        else:
+            self.vision_provider = CameraVisionProvider()
         self.controller = Controller(vision_provider=self.vision_provider)
         
         # 2. MJPEG Stream Server: motionJPG (her kare kendi başına JPEG resmidir)
@@ -59,17 +64,18 @@ class WebMainWindow(QMainWindow):
         
         # 7. Connect Vision Signals (sadece detections — frame artık MJPEG ile gider)
         self.vision_worker.detections_ready.connect(self._on_detections_ready)
+        # O-6: gerçek FPS'i controller'a ilet (HUD telemetride doğru değer)
+        self.vision_worker.fps_updated.connect(self.controller.set_fps)
         
         # 8. Telemetry Timer (update JS every 100ms)
         self.telemetry_timer = QTimer()
         self.telemetry_timer.timeout.connect(self._send_telemetry_to_js)
         self.telemetry_timer.start(100)
         
-        # 9. MJPEG stream URL'ini JS'e gönder (sayfa yüklendikten sonra)
-        self._mjpeg_init_timer = QTimer()
-        self._mjpeg_init_timer.setSingleShot(True)
-        self._mjpeg_init_timer.timeout.connect(self._init_mjpeg_in_js)
-        self._mjpeg_init_timer.start(2000)  # 2 saniye sonra (sayfa yüklenme süresi)
+        # 9. MJPEG stream URL'ini JS'e gönder (sayfa YÜKLENDIKTEN sonra)
+        # ÖNCEKİ: 2s sabit timer → race condition (sayfa yüklenmeden JS çağrılıyordu)
+        # YENİ: loadFinished sinyali → sayfa kesinlikle hazır olduğunda çağrılır
+        self.web_view.loadFinished.connect(self._on_page_loaded)
 
         # 10. Start camera (index .env'deki CAMERA_INDEX ile ayarlanır)
         try:
@@ -127,6 +133,15 @@ class WebMainWindow(QMainWindow):
         self.web_view.page().setWebChannel(self.channel)
         print("[WebMainWindow] QWebChannel kuruldu.")
     
+    def _on_page_loaded(self, ok: bool):
+        """Sayfa yüklendikten sonra MJPEG stream başlat."""
+        if ok:
+            print("[WebMainWindow] ✅ Sayfa yüklendi, MJPEG stream başlatılıyor...")
+            # Kısa gecikme: QWebChannel ve app.js'in tamamen initialize olmasını bekle
+            QTimer.singleShot(500, self._init_mjpeg_in_js)
+        else:
+            print("[WebMainWindow] ❌ HATA: Sayfa yüklenemedi!")
+
     def _init_mjpeg_in_js(self):
         """MJPEG stream URL'ini JavaScript'e gönder."""
         port = Config.MJPEG_PORT

@@ -32,6 +32,14 @@ logs/*.log
 
 # Environment
 .env
-
 # Docs
 docs/GELISTIRME_PLANI.md
+
+# Geçici analiz / çıktı dosyaları (git'e gitmemeli)
+otr_full.txt
+teklif_full.txt
+sartname_mesafe.txt
+scripts/extract_ktr.py
+
+# TensorRT engine - makineye/GPU'ya ozgu binary, repoya girmemeli
+src/vision/best.engine

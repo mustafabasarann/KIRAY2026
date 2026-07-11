@@ -18,8 +18,13 @@ class TrackingStrategy(BaseStrategy):
     """
     def __init__(self):
         self.locked_target_id: Optional[int] = None
-        self.MIN_ENGAGEMENT_DISTANCE = 5.0 # Varsayılan, kod içinden değiştirilebilir
-        self.DEADZONE_PX = 40 # Piksel cinsinden olu bolge (Titreme onleyici)
+
+        # Angajman mesafe penceresi — yarışma günü .env'den güncellenir
+        # ASAMA 2: Tüm hedefler düşman, 5-15m arası ateş (şartname gereği)
+        self.MIN_ENGAGEMENT_DISTANCE = Config.TRACKING_MIN_ENGAGEMENT_DISTANCE
+        self.MAX_ENGAGEMENT_DISTANCE = Config.TRACKING_MAX_ENGAGEMENT_DISTANCE
+
+        self.DEADZONE_PX = 40  # Piksel cinsinden ölü bölge (titreme önleyici)
         
         # --- OCCLUSION GRACE PERIOD ---
         # Config'deki fiziksel parametrelerden otomatik hesaplanır
@@ -54,8 +59,15 @@ class TrackingStrategy(BaseStrategy):
         if target is not None:
             self._frames_without_target = 0  # Grace counter sıfırla
             self.locked_target_id = target.id
-            az_speed, el_speed = self._calculate_aim(target)
-            should_fire = self._should_fire(state.distance_measure)
+            az_speed, el_speed, is_aligned = self._calculate_aim(target)
+            # H-04 FIX: Ateş için hizalama (deadzone içi) + mesafe + conf şartı birlikte aranır.
+            # LiDAR tek nokta ölçer; hizalanmadan mesafeye güvenilmez.
+            # H-06 FIX: KTR gereği conf < FIRE_CONF_THRESHOLD ise ateş kilidi.
+            should_fire = (
+                is_aligned
+                and target.confidence >= Config.FIRE_CONF_THRESHOLD
+                and self._should_fire(state.distance_measure)
+            )
             
             # Son hesaplanan hızları sakla (coast için)
             self._last_az_speed = az_speed
@@ -93,7 +105,13 @@ class TrackingStrategy(BaseStrategy):
 
     def _select_target(self, detections: List[Detection]) -> Optional[Detection]:
         # Dost hedefleri filtrele (ALLY_PLANE vurulmaz)
-        enemy_detections = [d for d in detections if d.class_name != TargetType.ALLY_PLANE]
+        # H-06 FIX: UNKNOWN sınıfı da hedef alınmaz (kimliği belirsiz nesneye ateş riski)
+        # Renk-IFF: is_ally=True olanlar da dost sayılıp filtrelenir.
+        enemy_detections = [
+            d for d in detections
+            if d.class_name not in (TargetType.ALLY_PLANE, TargetType.UNKNOWN)
+            and not d.is_ally
+        ]
         
         if self.locked_target_id is not None:
             for d in enemy_detections:
@@ -114,14 +132,20 @@ class TrackingStrategy(BaseStrategy):
                 best_target = d
         return best_target
 
-    def _calculate_aim(self, target: Detection) -> Tuple[float, float]:
+    def _calculate_aim(self, target: Detection) -> Tuple[float, float, bool]:
         cx, cy = target.center
         frame_w, frame_h = target.frame_size
         frame_center_x = frame_w / 2
         frame_center_y = frame_h / 2
         
+        # H-02 FIX: Y-OFFSET — nişan noktası bbox merkezinden balon konumuna kaydırılır.
+        # KTR: "sınıflandırılan aracın fiziksel ebatlarına göre hesaplanan balon koordinatı"
+        bbox_h = target.bbox[3] - target.bbox[1]
+        y_ratio = Config.Y_OFFSET_RATIOS.get(target.class_name.value, 0.0)
+        aim_cy = cy + (bbox_h * y_ratio)
+        
         error_x = cx - frame_center_x
-        error_y = cy - frame_center_y
+        error_y = aim_cy - frame_center_y
         
         # Deadzone
         if abs(error_x) < self.DEADZONE_PX:
@@ -166,8 +190,19 @@ class TrackingStrategy(BaseStrategy):
         if abs(error_x) > 10 or abs(error_y) > 10:
              print(f"[Tracking] Err: X={error_x:.1f}, Y={error_y:.1f} | PID_X: P={p_x:.1f} I={i_x:.1f} D={d_x:.1f} -> {az_speed:.1f}")
         
-        return az_speed, el_speed
+        # H-04: Hizalama durumu — her iki eksen de deadzone içindeyse True
+        is_aligned = (error_x == 0 and error_y == 0)
+        return az_speed, el_speed, is_aligned
 
     def _should_fire(self, distance: float) -> bool:
-        # Kural: Belirlenen mesafeden büyükse vur
-        return distance > self.MIN_ENGAGEMENT_DISTANCE
+        """
+        Angajman mesafe penceresi kontrolü.
+        Şartname gereği:
+          - 0 veya negatif mesafe  → LiDAR geçersiz veri, ateş etme
+          - distance < MIN_DIST    → Çok yakın, ateş etme (güvenlik)
+          - MIN_DIST <= distance <= MAX_DIST → Angajman penceresi, ateş
+          - distance > MAX_DIST    → Çok uzak, ateş etme
+        """
+        if distance <= 0:
+            return False  # Geçersiz LiDAR ölçümü
+        return self.MIN_ENGAGEMENT_DISTANCE <= distance <= self.MAX_ENGAGEMENT_DISTANCE

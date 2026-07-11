@@ -1,6 +1,7 @@
 from typing import List, Tuple, Optional
 from ...common.types import Detection, SystemState, TargetType
 from .base_strategy import BaseStrategy
+from ...config import Config
 
 class ScanningStrategy(BaseStrategy):
     """
@@ -74,8 +75,10 @@ class ScanningStrategy(BaseStrategy):
         if self.locked_target_id is not None:
             for d in detections:
                 if d.id == self.locked_target_id:
-                    # Hedef hala enabled ve dost değil mi kontrol et
-                    if d.class_name in self.enabled_targets and d.class_name != TargetType.ALLY_PLANE:
+                    # Hedef hala enabled, dost değil (sınıf VEYA renk-IFF) mi kontrol et
+                    if (d.class_name in self.enabled_targets
+                            and d.class_name != TargetType.ALLY_PLANE
+                            and not d.is_ally):
                         target = d
                         break
                     else:
@@ -90,8 +93,10 @@ class ScanningStrategy(BaseStrategy):
         if target is None:
             potential_targets = []
             for d in detections:
-                # Dost hedefleri hariç tut
-                if d.class_name != TargetType.ALLY_PLANE and d.class_name in self.enabled_targets:
+                # Dost hedefleri hariç tut (sınıf VEYA renk-IFF ile dost)
+                if (d.class_name != TargetType.ALLY_PLANE
+                        and not d.is_ally
+                        and d.class_name in self.enabled_targets):
                     potential_targets.append(d)
             
             if potential_targets:
@@ -123,32 +128,43 @@ class ScanningStrategy(BaseStrategy):
         frame_w, frame_h = target.frame_size
         FRAME_CX = frame_w / 2
         FRAME_CY = frame_h / 2
+        
+        # H-02 FIX: Y-OFFSET — balon nişan kaydırması (tracking_strategy ile aynı mantık)
+        bbox_h = target.bbox[3] - target.bbox[1]
+        y_ratio = Config.Y_OFFSET_RATIOS.get(target.class_name.value, 0.0)
+        aim_cy = target.center[1] + (bbox_h * y_ratio)
+        
         dx = target.center[0] - FRAME_CX
-        dy = target.center[1] - FRAME_CY
+        dy = aim_cy - FRAME_CY
         
         # Deadzone
         if abs(dx) < 20: dx = 0
         if abs(dy) < 20: dy = 0
         
-        # Hız hesapla (Basit oransal)
-        kp = 0.05
+        # Hız hesapla (Oransal P-kontrol)
+        # kp: 1 piksel hata = MAX_SPEED / (frame_w/2) steps/s
+        # Örnek: 1500 / 480 ≈ 3.1 → frame kenarında tam max hız
+        MAX_SPEED = Config.SCANNING_MAX_SPEED  # 1500 steps/s
+        half_w = frame_w / 2
+        kp = MAX_SPEED / half_w if half_w > 0 else 3.0
         az_speed = dx * kp
         el_speed = dy * kp * -1
         
         # Sınırla
-        az_speed = max(-1.0, min(1.0, az_speed))
-        el_speed = max(-1.0, min(1.0, el_speed))
+        az_speed = max(-MAX_SPEED, min(MAX_SPEED, az_speed))
+        el_speed = max(-MAX_SPEED, min(MAX_SPEED, el_speed))
 
         # 5. Ateşleme Kontrolü
         should_fire = False
         dist = state.distance_measure
         
         # Sadece hedefe hizalıysak mesafeye bak (Deadzone içinde)
-        if dx == 0 and dy == 0:
+        # H-06 FIX: conf < FIRE_CONF_THRESHOLD ise ateş kilidi (KTR gereği)
+        if dx == 0 and dy == 0 and target.confidence >= Config.FIRE_CONF_THRESHOLD:
             min_dist, max_dist = self.ENGAGEMENT_RULES.get(target.class_name, (999, 999))
             
-            # Mesafe kuralı
-            if min_dist <= dist <= max_dist:
+            # Mesafe kuralı (dist <= 0 → geçersiz LiDAR, ateş yok)
+            if dist > 0 and min_dist <= dist <= max_dist:
                 if self.is_auto_fire:
                     should_fire = True
 

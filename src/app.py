@@ -34,9 +34,15 @@ def exception_hook(exctype, value, traceback):
 sys.excepthook = exception_hook
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="KIRAY2026 Hava Savunma Sistemi")
+    parser.add_argument("--sim", action="store_true",
+                        help="Gazebo simülasyon modu (WSL2 MJPEG akışını kaynak alır)")
+    args, _ = parser.parse_known_args()
+
     app = QApplication(sys.argv)
     
-    window = WebMainWindow()
+    window = WebMainWindow(use_sim=args.sim)
     window.show()
     
     return app.exec()

@@ -7,20 +7,26 @@
 #define EL_DIR_PIN 8
 #define FIRE_PIN 12
 
-// HC-SR04 Sensor Pins
-#define TRIG_PIN 19
-#define ECHO_PIN 21
+// TF02 Pro LiDAR — UART üzerinden bağlı (Serial1: Pin 0=RX, Pin 1=TX)
+// Bağlantı: Kırmızı=5V, Siyah=GND, Yeşil(TX)→Pin0(RX), Beyaz(RX)→Pin1(TX)
+// NOT: HC-SR04 sonar tamamen kaldırıldı (TRIG/ECHO pinleri serbest bırakıldı)
 
 // --- SERIAL CONFIG ---
 #define SERIAL_BAUD 115200
+#define LIDAR_BAUD  115200
 #define RX_BUFFER_SIZE 64
+
+// O-7: Adım/derece dönüşümü (16000 adım/tur ÷ 360° = 44.44).
+// PC tarafındaki Config.STEPS_PER_DEGREE ile AYNI değer olmalı.
+// MTR komutundaki max hız/ivme derece cinsinden gelirse adıma çevirmek için kullanılır.
+#define STEPS_PER_DEGREE 44.44f
 
 // --- OBJECTS ---
 AccelStepper azMotor(AccelStepper::DRIVER, AZ_STEP_PIN, AZ_DIR_PIN);
 AccelStepper elMotor(AccelStepper::DRIVER, EL_STEP_PIN, EL_DIR_PIN);
 
 // --- VARIABLES ---
-// Serial Buffer
+// Serial Buffer (PC ↔ Teensy)
 char rxBuffer[RX_BUFFER_SIZE];
 int rxIndex = 0;
 bool cmdReady = false;
@@ -44,25 +50,30 @@ float currentAzSpeed = 0.0;
 float currentElSpeed = 0.0;
 
 // PID Variables (Storage Only)
+// O-8: PID hesabı PC tarafında (TrackingStrategy) yapılır; firmware yalnızca hız
+// komutu (SPD) alır. Bu değişkenler ileride firmware-içi PID'e geçilirse diye
+// saklanır — şu an ACK dışında KULLANILMIYOR. Silinmedi (ileri uyumluluk).
 float az_kp = 1.0, az_ki = 0.05, az_kd = 0.1;
 float el_kp = 1.2, el_ki = 0.03, el_kd = 0.08;
 
-// --- NON-BLOCKING SONAR VARIABLES ---
-enum SonarState {
-  SONAR_IDLE,
-  SONAR_TRIGGERED,
-  SONAR_WAIT_ECHO_START,
-  SONAR_WAIT_ECHO_END,
-  SONAR_COOLDOWN
-};
-SonarState sonarState = SONAR_IDLE;
-unsigned long sonarStateTime = 0;
-unsigned long echoStartTime = 0;
-float lastDistance = 0.0;
-const unsigned long SONAR_TIMEOUT = 30000; // 30ms (approx 5m)
+// H-05 FIX: Non-blocking FIRE (delay(100) motorlari 100ms durduruyordu)
+bool fireActive = false;
+unsigned long fireStartTime = 0;
+const unsigned long FIRE_DURATION_MS = 100;
+
+// --- TF02 PRO LiDAR VARIABLES ---
+// 9-byte frame format: [0x59][0x59][Dist_L][Dist_H][Str_L][Str_H][Temp_L][Temp_H][Checksum]
+// Mesafe birimi: santimetre (firmware içinde metreye çevrilir)
+static uint8_t lidarBuf[9];
+static uint8_t lidarIdx = 0;
+float lastDistance = 0.0;  // Son geçerli mesafe ölçümü (metre)
 
 void setup() {
+  // PC haberleşme (USB Serial)
   Serial.begin(SERIAL_BAUD);
+
+  // TF02 Pro LiDAR (Serial1: Pin 0=RX, Pin 1=TX)
+  Serial1.begin(LIDAR_BAUD);
 
   // Motor Setup
   azMotor.setMaxSpeed(4000);
@@ -71,53 +82,103 @@ void setup() {
   elMotor.setMaxSpeed(4000);
   elMotor.setAcceleration(2000);
 
-  // Sensor Setup
-  pinMode(TRIG_PIN, OUTPUT);
-  pinMode(ECHO_PIN, INPUT);
-  digitalWrite(TRIG_PIN, LOW);
-
+  // Ateşleme ve LED pinleri
   pinMode(LED_BUILTIN, OUTPUT);
   pinMode(FIRE_PIN, OUTPUT);
   digitalWrite(FIRE_PIN, LOW);
 }
 
 void loop() {
-  // 1. Motor Run (CRITICAL: Must be called as fast as possible)
+  // 1. Motor Run (KRİTİK: Mümkün olduğunca sık çağrılmalı)
   runMotorLogic();
   azMotor.runSpeed();
   elMotor.runSpeed();
 
-  // 2. Serial Reading (Character by character)
+  // 2. PC'den Komut Okuma (Karakter karakter)
   while (Serial.available()) {
     char c = Serial.read();
     if (c == '\n' || c == ';') {
-      rxBuffer[rxIndex] = '\0'; // Null terminate
+      rxBuffer[rxIndex] = '\0';
       cmdReady = true;
-      rxIndex = 0; // Reset for next command
+      rxIndex = 0;
     } else {
       if (rxIndex < RX_BUFFER_SIZE - 1) {
         rxBuffer[rxIndex++] = c;
       }
     }
-    // Interleave motor run to prevent stuttering during burst reads
+    // Burst okuma sırasında motor kaymayı önle
     azMotor.runSpeed();
     elMotor.runSpeed();
   }
 
-  // 3. Process Command
+  // 3. Komutu İşle
   if (cmdReady) {
     parseCommand(rxBuffer);
     cmdReady = false;
   }
 
-  // 4. Non-Blocking Sonar Logic
-  runSonarLogic();
+  // 4. TF02 Pro LiDAR Okuma (Non-blocking)
+  runLidarLogic();
 
-  // 5. Send Telemetry
+  // 4b. H-05 FIX: Atis suresi doldu mu? (Non-blocking kapatma)
+  if (fireActive && (millis() - fireStartTime >= FIRE_DURATION_MS)) {
+    digitalWrite(FIRE_PIN, LOW);
+    fireActive = false;
+  }
+
+  // 5. Telemetri Gönder (10Hz)
   unsigned long currentMillis = millis();
   if (currentMillis - lastTelemetryTime > TELEMETRY_INTERVAL) {
     sendTelemetry();
     lastTelemetryTime = currentMillis;
+  }
+}
+
+// ============================================================
+// TF02 Pro LiDAR — Non-blocking 9-byte frame parser
+// ============================================================
+// Protokol: Benewake TF02 Pro, varsayılan UART 115200 baud
+// Frame: [0x59][0x59][Dist_L][Dist_H][Str_L][Str_H][Temp_L][Temp_H][Checksum]
+// Checksum: Byte 0-7 toplamının alt 8 biti
+void runLidarLogic() {
+  while (Serial1.available()) {
+    uint8_t b = Serial1.read();
+
+    // Frame başlangıcını yakala (çift 0x59 header)
+    if (lidarIdx == 0 && b != 0x59) {
+      return; // Frame başı değil, atla
+    }
+    if (lidarIdx == 1 && b != 0x59) {
+      lidarIdx = 0; // Çift header yok, sıfırla
+      return;
+    }
+
+    lidarBuf[lidarIdx++] = b;
+
+    // 9 byte tamamlandı mı?
+    if (lidarIdx == 9) {
+      // Checksum doğrulama
+      uint8_t checksum = 0;
+      for (int i = 0; i < 8; i++) {
+        checksum += lidarBuf[i];
+      }
+
+      if (checksum == lidarBuf[8]) {
+        // Geçerli frame — mesafeyi cm'den metreye çevir
+        uint16_t raw_cm = (uint16_t)lidarBuf[2] | ((uint16_t)lidarBuf[3] << 8);
+        lastDistance = raw_cm / 100.0f;
+
+        // Sinyal gücü kontrolü (çok zayıf sinyal = güvenilmez ölçüm)
+        uint16_t strength = (uint16_t)lidarBuf[4] | ((uint16_t)lidarBuf[5] << 8);
+        if (strength < 100) {
+          // Düşük sinyal — son geçerli değeri koru (lastDistance değişmez)
+          lidarIdx = 0;
+          return;
+        }
+      }
+      // Checksum hatası veya işlem bitti — buffer sıfırla
+      lidarIdx = 0;
+    }
   }
 }
 
@@ -140,73 +201,13 @@ void runMotorLogic() {
   elMotor.setSpeed(currentElSpeed);
 }
 
-void runSonarLogic() {
-  unsigned long now = micros();
-
-  switch (sonarState) {
-  case SONAR_IDLE:
-    // Start Trigger
-    digitalWrite(TRIG_PIN, LOW);
-    if (now - sonarStateTime > 2) { // 2us clean low
-      digitalWrite(TRIG_PIN, HIGH);
-      sonarStateTime = now;
-      sonarState = SONAR_TRIGGERED;
-    }
-    break;
-
-  case SONAR_TRIGGERED:
-    if (now - sonarStateTime > 10) { // 10us trigger pulse
-      digitalWrite(TRIG_PIN, LOW);
-      sonarState = SONAR_WAIT_ECHO_START;
-      sonarStateTime = now; // Timeout start
-    }
-    break;
-
-  case SONAR_WAIT_ECHO_START:
-    if (digitalRead(ECHO_PIN) == HIGH) {
-      echoStartTime = now;
-      sonarState = SONAR_WAIT_ECHO_END;
-    } else if (now - sonarStateTime >
-               5000) { // Timeout waiting for echo start (5ms)
-      sonarState = SONAR_COOLDOWN;
-      sonarStateTime = millis();
-    }
-    break;
-
-  case SONAR_WAIT_ECHO_END:
-    if (digitalRead(ECHO_PIN) == LOW) {
-      // Echo received!
-      long duration = now - echoStartTime;
-      lastDistance = (duration * 0.0343) / 2.0 / 100.0; // cm to m
-      sonarState = SONAR_COOLDOWN;
-      sonarStateTime = millis();
-    } else if (now - echoStartTime > SONAR_TIMEOUT) {
-      // Timeout waiting for echo end
-      lastDistance = -1.0;
-      sonarState = SONAR_COOLDOWN;
-      sonarStateTime = millis();
-    }
-    break;
-
-  case SONAR_COOLDOWN:
-    // Wait 50ms before next ping to prevent echo overlap
-    if (millis() - sonarStateTime > 50) {
-      sonarState = SONAR_IDLE;
-      sonarStateTime = micros(); // Prepare for next cycle
-    }
-    break;
-  }
-}
-
 void parseCommand(char *cmd) {
-  // Basic parsing without String class
-  // cmd format: TYPE:VAL1,VAL2...
-
+  // Format: TYPE:VAL1,VAL2...
   char *separator = strchr(cmd, ':');
   if (!separator)
     return;
 
-  *separator = '\0'; // Split into TYPE and VALUES
+  *separator = '\0';
   char *type = cmd;
   char *values = separator + 1;
 
@@ -217,32 +218,26 @@ void parseCommand(char *cmd) {
       float rawAz = atof(values);
       float rawEl = atof(comma + 1);
 
-      // Simple deadzone
       float deadZoneStepSpeed = mtrDeadzone * 10;
-      if (abs(rawAz) < deadZoneStepSpeed)
-        rawAz = 0;
-      if (abs(rawEl) < deadZoneStepSpeed)
-        rawEl = 0;
+      if (abs(rawAz) < deadZoneStepSpeed) rawAz = 0;
+      if (abs(rawEl) < deadZoneStepSpeed) rawEl = 0;
 
       targetAzSpeed = rawAz;
       targetElSpeed = rawEl;
     }
   } else if (strcmp(type, "FIRE") == 0) {
     if (atoi(values) == 1) {
+      // H-05 FIX: Non-blocking atis — loop() icinde sure dolunca kapatilir
       digitalWrite(FIRE_PIN, HIGH);
-      delay(100); // Blocking delay is OK for fire (it's short and intentional)
-      digitalWrite(FIRE_PIN, LOW);
+      fireActive = true;
+      fireStartTime = millis();
       Serial.println("ACK:FIRE;");
     }
   } else if (strcmp(type, "PID") == 0) {
-    // Basic parsing for PID (just ack)
-    // We could implement full parsing if needed using strtok
-    Serial.print("ACK:PID;"); // Simple ACK to save logic space
+    Serial.print("ACK:PID;");
     Serial.println();
   } else if (strcmp(type, "MTR") == 0) {
-    // MTR parsing - Simplified for robustness
     // Format: MTR:az_max,el_max,deadzone,smoothing,accel,brake;
-    // Parsing 6 floats with strtok
     float mtrVals[6];
     int idx = 0;
     char *token = strtok(values, ",");
@@ -252,14 +247,15 @@ void parseCommand(char *cmd) {
     }
 
     if (idx == 6) {
-      azMotor.setMaxSpeed(mtrVals[0] * 44.44);
-      elMotor.setMaxSpeed(mtrVals[1] * 44.44);
+      // O-7: max hız/ivme derece cinsinden gelir → adıma çevir (STEPS_PER_DEGREE).
+      azMotor.setMaxSpeed(mtrVals[0] * STEPS_PER_DEGREE);
+      elMotor.setMaxSpeed(mtrVals[1] * STEPS_PER_DEGREE);
       mtrDeadzone = mtrVals[2];
       mtrSmoothing = mtrVals[3];
       mtrAccel = mtrVals[4];
       mtrBrake = mtrVals[5];
-      azMotor.setAcceleration(mtrAccel * 44.44);
-      elMotor.setAcceleration(mtrAccel * 44.44);
+      azMotor.setAcceleration(mtrAccel * STEPS_PER_DEGREE);
+      elMotor.setAcceleration(mtrAccel * STEPS_PER_DEGREE);
       Serial.println("ACK:MTR;");
     }
   } else if (strcmp(type, "PING") == 0) {
@@ -268,6 +264,8 @@ void parseCommand(char *cmd) {
 }
 
 void sendTelemetry() {
+  // Format: STS:azimuth_steps,elevation_steps,distance_metres;
+  // Python tarafı (Controller._parse_telemetry) bu formatı bekliyor — değişmedi
   Serial.print("STS:");
   Serial.print(azMotor.currentPosition());
   Serial.print(",");
