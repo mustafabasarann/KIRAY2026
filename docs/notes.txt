@@ -1,3 +1,0 @@
-- kp: tepki hızı -> 0.625
-- kd: titreşim olursa azalt -> 0.37
-- ki: kalıcı hatayı düzeltmek için yavaşça artır -> 0.25

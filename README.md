@@ -17,7 +17,7 @@ TEKNOFEST **2026 Çelikkubbe Hava Savunma Sistemleri Yarışması** için geliş
 ┌──────────────────────────▼──────────────────────────────────┐
 │  BACKEND (Python)                                           │
 │  Controller ─ Strateji katmanı (Tracking / Scanning)        │
-│  VisionWorker (QThread) ─ YOLO + BoT-SORT ─ MJPEG Server    │
+│  VisionWorker (QThread) ─ YOLO + ByteTrack ─ MJPEG Server     │
 └──────────────────────────┬──────────────────────────────────┘
                            │ Seri Port (USB, 115200 baud)
 ┌──────────────────────────▼──────────────────────────────────┐
@@ -27,7 +27,7 @@ TEKNOFEST **2026 Çelikkubbe Hava Savunma Sistemleri Yarışması** için geliş
 └─────────────────────────────────────────────────────────────┘
 ```
 
-**Veri akışı:** Kamera → `CameraVisionProvider` (YOLO tespit + BoT-SORT takip) → `VisionWorker` → `Controller.update()` → aktif strateji hız/ateş kararı üretir → seri port üzerinden Arduino'ya `SPD`/`FIRE` komutu gider. Aynı anda kareler MJPEG sunucusundan (`http://127.0.0.1:8767/video_feed`) arayüze akar; tespit kutuları ve telemetri QWebChannel/JS üzerinden çizilir.
+**Veri akışı:** Kamera → `CameraVisionProvider` (YOLO tespit + ByteTrack takip) → `VisionWorker` → `Controller.update()` → aktif strateji hız/ateş kararı üretir → seri port üzerinden Arduino'ya `SPD`/`FIRE` komutu gider. Aynı anda kareler MJPEG sunucusundan (`http://127.0.0.1:8767/video_feed`) arayüze akar; tespit kutuları ve telemetri QWebChannel/JS üzerinden çizilir.
 
 ---
 
@@ -45,7 +45,7 @@ KIRAY2026/
 │   │       ├── tracking_strategy.py   # Aşama 2: PID'li tam otonom takip + oklüzyon coast
 │   │       └── scanning_strategy.py   # Aşama 3: hedef tipi/mesafe kurallı seçmeli otonom
 │   ├── vision/
-│   │   ├── camera_vision.py      # Kamera + YOLO + BoT-SORT (MPS/CUDA/CPU otomatik)
+│   │   ├── camera_vision.py      # Kamera + YOLO + ByteTrack (MPS/CUDA/CPU otomatik)
 │   │   ├── vision_worker.py      # QThread: kare al → tespit et → sinyal yay
 │   │   └── mjpeg_server.py       # Yerel MJPEG HTTP sunucusu (port 8767)
 │   ├── frontend/
@@ -58,8 +58,8 @@ KIRAY2026/
 │   └── utils/logger.py
 ├── firmware/main/main.ino        # Arduino gömülü yazılım
 ├── models/best.pt                # Eğitilmiş YOLO ağırlıkları
-├── config/botsort_kiray.yaml     # Elle yazılmış BoT-SORT fallback config
-│   (botsort_generated.yaml runtime'da otomatik üretilir)
+├── config/bytetrack_macos.yaml   # Elle yazılmış ByteTrack fallback config
+│   (bytetrack_generated.yaml runtime'da otomatik üretilir)
 ├── scripts/
 │   ├── setup_environment.py      # Platform-aware kurulum (CUDA/MPS/CPU)
 │   └── test_cameras.py           # Kamera index tarayıcı (0-5)
@@ -122,6 +122,15 @@ Script sonunda torch sürümü ile CUDA/MPS durumu yazdırılır. Kameraları te
 | `TARGET_SPEED_MS` | `3.0` | Hedefin tahmini hızı (m/s) — yarışma günü gözlemleyin |
 | `SAFETY_MULTIPLIER` | `1.5` | Oklüzyon hesabı güvenlik çarpanı |
 | `LOG_LEVEL` | `INFO` | DEBUG/INFO/WARNING/ERROR |
+| `FIRE_CONF_THRESHOLD`| `0.7` | Ateşleme için minimum YOLO güven skoru |
+| `FIRE_COOLDOWN_S` | `0.5` | İki ateşleme komutu arasındaki minimum bekleme süresi |
+| `YOLO_HALF_PRECISION`| `true` | CUDA/NVIDIA sistemlerde FP16 aktif (Hız artışı sağlar) |
+
+### Yeni Konfigürasyon Özellikleri (Renk-IFF, Simülasyon, Offset)
+
+- **Renk-IFF (Dost/Düşman Ayrımı):** Aşama 3'te hedeflerin HSV renk değerlerine bakılarak dost (mavi) veya düşman (sarı, kırmızı, yeşilimsi) oldukları tespit edilir.
+- **Gazebo Simülasyonu:** Sistem fiziksel donanım olmadan `SIM_STREAM_HOST` üzerinden simülasyon ortamına (`--sim`) bağlanıp otonom karar mekanizmalarını test edebilir.
+- **Balon Nişan Kaydırması (Offset):** Balon maketinin gövdesi asılı olduğu için, hedef türü "BALON" olduğunda otonom nişan noktası otomatik olarak `Y_OFFSET_RATIOS` oranında aşağı kaydırılır.
 
 ### Oklüzyon (engel arkası) hesabı
 
@@ -130,11 +139,11 @@ Hedef engel arkasından geçerken kaybolur; `config.py` fiziksel parametrelerden
 ```
 T_gizli        = OBSTACLE_WIDTH_M / TARGET_SPEED_MS      (saniye)
 frames_hidden  = T_gizli × CAMERA_FPS
-track_buffer   = ceil(frames_hidden × SAFETY_MULTIPLIER)  → BoT-SORT ID koruma süresi
+track_buffer   = ceil(frames_hidden × SAFETY_MULTIPLIER)  → ByteTrack ID koruma süresi
 grace_period   = ceil(frames_hidden × 0.6)                → TrackingStrategy coast süresi
 ```
 
-Bu değerlerle her başlatmada `config/botsort_generated.yaml` üretilir. Yarışma günü sadece `.env`'deki fiziksel değerleri güncellemek yeterlidir.
+Bu değerlerle her başlatmada `config/bytetrack_generated.yaml` üretilir. Yarışma günü sadece `.env`'deki fiziksel değerleri güncellemek yeterlidir.
 
 ---
 
@@ -149,14 +158,16 @@ Bu değerlerle her başlatmada `config/botsort_generated.yaml` üretilir. Yarı�
 
 ### Hedef sınıfları (YOLO class → TargetType)
 
-`0: SAVAS_UCAGI, 1: HELIKOPTER, 2: BALISTIK, 3-4: DRONE, 5: ALLY_PLANE` (+ BALON, UNKNOWN). Dost (ALLY_PLANE) tüm otonom modlarda angajman dışıdır.
+Sistemde tanımlı hedef sınıfları: `ALLY_PLANE`, `BALON`, `BALISTIK`, `HELIKOPTER`, `SAVAS_UCAGI`, `DRONE`, `UNKNOWN`. Dost hedefler (`ALLY_PLANE`) tüm otonom modlarda angajman dışıdır.
 
 ### Güvenlik mekanizmaları
 
 - **ARM/DISARM**: Sistem varsayılan DISARMED açılır; ateş için arayüzden ARM gerekir.
 - **Harekete yasak bölge**: Pan/tilt açı limitleri dışına motor komutu engellenir (manuel + otonom).
 - **Atışa yasak bölge**: Taret izin verilen açı aralığının dışındayken `FIRE` komutu bloklanır.
-- Grace period (oklüzyon) sırasında ateş edilmez.
+- **Oklüzyon Koruması:** Grace period sırasında hedef engel arkasındayken ateş edilmez.
+- **Minimum Güven Eşiği:** Tespitteki güven skoru `FIRE_CONF_THRESHOLD` değerinin altındaysa takip sürer ancak ateş edilmez.
+- **Ateşleme Soğuma Süresi (Cooldown):** Sistemin donanımını yormamak ve spam önlemek için iki atış komutu arasında en az `FIRE_COOLDOWN_S` saniye beklenir.
 
 ---
 
@@ -205,8 +216,8 @@ Her iki platformda da backend açılamazsa varsayılan OpenCV backend'ine otomat
 ## 8. Performans Notları
 
 - YOLO çıkarımı 640×640'ta yapılır (hız/doğruluk dengesi).
-- Tracker'a `conf=0.05` ile düşük güvenli tespitler de iletilir (BoT-SORT low-score recovery, oklüzyon direnci); kullanıcıya/karar katmanına yalnızca `YOLO_CONF_THRESHOLD` üzeri tespitler gider.
-- BoT-SORT `sparseOptFlow` GMC ile kamera hareketi kompanse edilir (taret dönerken ID kayması azalır).
+- Tracker'a `conf=0.05` ile düşük güvenli tespitler de iletilir (ByteTrack low-score recovery, oklüzyon direnci); kullanıcıya/karar katmanına yalnızca `YOLO_CONF_THRESHOLD` üzeri tespitler gider.
+- ByteTrack algoritması ile daha hafif ve hızlı hedef takibi sağlanır (oklüzyon anında kesintisiz takip).
 - Video akışı QWebChannel yerine MJPEG HTTP stream ile taşınır (IPC/Base64 darboğazı yok); önizleme 640×400'e `INTER_NEAREST` ile küçültülür.
 - GPU'da tespit aralığı 1 ms, CPU'da 200 ms'ye düşürülür (`vision_worker.py`).
 
@@ -236,7 +247,52 @@ Her iki platformda da backend açılamazsa varsayılan OpenCV backend'ine otomat
 
 ---
 
-## 11. İlgili Dokümanlar
+## 11. Karar Mekanizması (Ne Zaman Ne Oluyor?)
+
+Sistemin siber-fiziksel karar akışı ve otonom tepki döngüsü aşağıdaki aşamalarla gerçekleşir:
+
+1. **Görüntü Yakalama:** Kamera (`CameraVisionProvider`) üzerinden gerçek zamanlı video kareleri alınır ve bu kareler arka planda ayrı bir iş parçacığı (`VisionWorker`) üzerinde işlenmeye başlar.
+2. **Yapay Zeka Tespit & Takip:** Alınan her bir kare, YOLO algoritması (ve takiben ByteTrack) kullanılarak analiz edilir. Sistem, görüntüdeki olası hedeflerin (İHA, helikopter, kuş, vb.) sınıfını, güven skorunu (Confidence) ve ekrandaki piksel koordinatlarını (Bounding Box) saptar. Aynı hedefin bir sonraki karede de aynı ID ile takip edilmesi sağlanır.
+3. **Sapma Hesaplama:** Tespit edilen kilitli hedefin koordinat merkezinin, kameranın/ekranın tam ortasına (hedef noktası) olan uzaklığı X ve Y eksenlerinde piksel (sapma/error) olarak hesaplanır.
+4. **Strateji Seçimi ve Kural İşletimi (Karar Anı):** Elde edilen bu veriler `Controller` birimine aktarılır ve sistemin o anki "Aşama" moduna göre bir karar stratejisi tetiklenir:
+   - **Manuel Mod (Aşama 1):** Sistem yapay zekanın verisini sadece ekrana çizer, motor kararlarını tamamen kullanıcının arayüzden gönderdiği joystick komutlarına bırakır.
+   - **Tam Otonom Mod (Aşama 2 - Tracking):** Sistem, hesaplanan piksel sapmalarını kullanarak hedefin tam merkezde kalması için gerekli motor yönünü ve hızını bir PID kontrol (veya oransal) mantığıyla hesaplar. 
+   - **Seçmeli Otonom Mod (Aşama 3 - Scanning):** Sistem, hedef tespiti yapsa bile doğrudan takip kararı vermez. Arduino'dan (`STS` paketiyle) gelen "hedef mesafesi" verisine, arayüzde tanımlanmış "hedef sınıfı angajman kurallarına" (örneğin: Sadece İHA'lar, 50m'den yakınsa) ve **Renk-IFF** sonuçlarına (hedefin HSV profiline göre dost mu düşman mı olduğuna) bakar. Eğer kurallar eşleşirse hedefe kilitlenip Aşama 2'deki gibi takip başlatır; eşleşmezse kilitlenmeyi reddeder ve motorları tarama hareketinde bırakır. Ayrıca kilitlenilen hedefin türüne göre nişan noktası (örneğin Balon ise) otomatik olarak aşağı kaydırılabilir (`Y_OFFSET_RATIOS`).
+5. **Seri Port Komut İletimi:** Karar verilen hedef hızlar ve -eğer angajman/oklüzyon kuralları uygunsa- ateşleme yetkisi (FIRE), saniyede defalarca seri port üzerinden Arduino'ya iletilir (`SPD:x,y;` veya `FIRE:1;`).
+6. **Donanımsal İcra:** Arduino, aldığı hız komutlarını step motorlara ileterek tareti yönlendirir. Eş zamanlı olarak mesafe okumalarını (`STS`) ve anlık motor konumlarını bilgisayara geri raporlayarak geri bildirim döngüsünü tamamlar.
+
+---
+
+## 12. Kullanılan Teknolojiler (Tech Stack)
+
+Projede yapay zeka, gömülü sistemler ve modern web teknolojileri bir araya getirilmiştir:
+
+### Yapay Zeka & Görüntü İşleme
+- **Algoritma:** YOLO (Ultralytics) Nesne Tespiti, ByteTrack (Nesne Takibi)
+- **Kütüphaneler:** OpenCV (cv2), PyTorch
+- **Donanım Hızlandırma:** Apple Silicon için Metal Performance Shaders (MPS), Windows/NVIDIA için CUDA
+
+### Backend (Sistem Kontrolü & Köprü)
+- **Dil:** Python (3.10+)
+- **Paralel İşleme:** QThread (Görüntü işleme iş parçacığı)
+- **Haberleşme:** PySerial (Arduino ile iletişim)
+- **Video Akışı:** HTTP tabanlı MJPEG Server (Kendi iç sunucusu)
+
+### Frontend (Kullanıcı Arayüzü)
+- **Masaüstü Çerçevesi:** PySide6 (Qt)
+- **Tarayıcı Motoru:** QWebEngineView (Masaüstü uygulaması içinde web render)
+- **Arayüz Teknolojileri:** Vanilla JavaScript, HTML5, CSS3 (Modern arayüz)
+- **Köprü İletişimi:** QWebChannel (JavaScript ile Python arasında çift yönlü veri akışı)
+
+### Gömülü Sistem & Donanım
+- **Mikrodenetleyici:** Arduino (C/C++)
+- **Motor Sürüşü:** AccelStepper Kütüphanesi (Hızlanma, yavaşlama ve step sinyalleri)
+- **Sensörler:** Mesafe ölçümleri için HC-SR04 veya gelişmiş LiDAR (TF02 Pro) sensörleri
+- **Simülasyon Entegrasyonu:** Gerçek dünya yerine `--sim` modunda Gazebo entegrasyonu
+
+---
+
+## 13. İlgili Dokümanlar
 
 - `docs/API_CONTRACT.md` — modül arayüzleri ve seri protokol sözleşmesi
 - `docs/KIRAY_Proje_Dokumani.md` — detaylı teknik analiz
