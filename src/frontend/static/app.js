@@ -1582,7 +1582,7 @@ window.updateDetections = function (detections) {
         const dpr = window.devicePixelRatio || 1;
         const targetW = Math.round(rect.width * dpr);
         const targetH = Math.round(rect.height * dpr);
-        
+
         if (canvas.width !== targetW || canvas.height !== targetH) {
             canvas.width = targetW;
             canvas.height = targetH;
@@ -1590,7 +1590,7 @@ window.updateDetections = function (detections) {
 
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        
+
         // Ekranı her halükarda temizle
         ctx.clearRect(0, 0, rect.width, rect.height);
 
@@ -1607,7 +1607,7 @@ window.updateDetections = function (detections) {
                 const w = (nx2 - nx1) * cw;
                 const h = (ny2 - ny1) * ch;
 
-                let color = '#FFFF00'; 
+                let color = '#FFFF00';
                 let shadowColor = 'rgba(255,255,0,0.5)';
                 if (det.class_name === 'SAVAS_UCAGI' || det.class_name === 'HELIKOPTER') {
                     color = '#FF3B3B';
@@ -1647,7 +1647,7 @@ window.updateDetections = function (detections) {
     if (targetListContent) {
         targetListContent.innerHTML = '';
         const currentCount = (detections && detections.length) ? detections.length : 0;
-        
+
         const badge = document.getElementById('targetCountBadge');
         if (badge) badge.textContent = currentCount;
 
@@ -1668,7 +1668,7 @@ window.updateDetections = function (detections) {
                 else icon = '🛩️';
 
                 card.className = `target-card ${isEnemy ? 'enemy' : (det.class_name === 'ALLY_PLANE' ? 'friendly' : '')}`;
-                card.onclick = function () { selectTargetWithBackend(det.id || 0); }; 
+                card.onclick = function () { selectTargetWithBackend(det.id || 0); };
 
                 card.innerHTML = `
                             <div class="target-card-header">
@@ -1701,15 +1701,15 @@ window.updateDetections = function (detections) {
             const ctx = currentCanvas.getContext('2d');
             ctx.clearRect(0, 0, currentCanvas.width, currentCanvas.height);
         }
-        
+
         const sidePanel = document.querySelector('.target-list-content');
         if (sidePanel) {
             sidePanel.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
         }
         const badgeElement = document.getElementById('targetCountBadge');
         if (badgeElement) badgeElement.textContent = '0';
-        
-    }, 150); 
+
+    }, 500);
 };
 
 // ============================================
