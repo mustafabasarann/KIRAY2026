@@ -39,6 +39,7 @@ class CameraVisionProvider(IVisionProvider):
 
         self.current_mode = "IDLE"
         self.last_frame = None # Son okunan kareyi saklamak için
+        self._last_seen_times = {}  # Sınıf bazlı histerezis takip bellekleri
         # Tracking ayarları
         # BoT-SORT kullanıyoruz: oklüzyon sırasında GMC + Kalman prediction ile ID korunur.
         self._use_tracker = True
@@ -399,19 +400,6 @@ gmc_method: none
                     conf = float(box.conf[0])
                     cls_id = int(box.cls[0])
                     
-                    # ★ Düşük confidence'lı tespitleri filtrele
-                    # Tracker bunları eşleştirme için gördü ama Detection listesine eklememize gerek yok.
-                    # Bu sayede controller'a sadece güvenilir tespitler gider.
-                    if conf < Config.YOLO_CONF_THRESHOLD:
-                        continue
-                    
-                    # Class ID'den TargetType'a çevir
-                    class_name = self._class_id_to_target.get(cls_id, TargetType.UNKNOWN)
-                    
-                    # Merkez noktası hesapla
-                    cx = int((x1 + x2) / 2)
-                    cy = int((y1 + y2) / 2)
-                    
                     # Tracking ID: ByteTrack varsa box.id gelir, yoksa -1 (veya None) olabilir
                     tracking_id = -1
                     try:
@@ -420,6 +408,26 @@ gmc_method: none
                             tracking_id = int(box.id[0]) if hasattr(box.id, "__len__") else int(box.id)
                     except Exception:
                         tracking_id = -1
+                    
+                    # ★ DEVLETSEL HİSTEREZİS (Çift Eşikli Güvenli Takip) UYGULAMASI:
+                    # - Eğer bu sınıf son 1.0 saniye içinde başarıyla tespit edildiyse, takibin kopmaması için 0.25 barajı yeterlidir.
+                    # - Eğer hedef yeni tespit ediliyorsa, gürültü önlemek için YOLO_CONF_THRESHOLD (0.50) aranır.
+                    last_seen = self._last_seen_times.get(cls_id, 0.0)
+                    is_active = (time.time() - last_seen) < 1.0
+                    
+                    required_thresh = 0.25 if is_active else Config.YOLO_CONF_THRESHOLD
+                    if conf < required_thresh:
+                        continue
+                    
+                    # Tespit kabul edildi, son görülme zamanını güncelle
+                    self._last_seen_times[cls_id] = time.time()
+                    
+                    # Class ID'den TargetType'a çevir
+                    class_name = self._class_id_to_target.get(cls_id, TargetType.UNKNOWN)
+                    
+                    # Merkez noktası hesapla
+                    cx = int((x1 + x2) / 2)
+                    cy = int((y1 + y2) / 2)
                     
                     # Frame boyutlarını al
                     height, width = self.last_frame.shape[:2]

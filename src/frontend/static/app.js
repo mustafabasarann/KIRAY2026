@@ -1559,13 +1559,14 @@ function isInFireRestrictedZone() {
 
 // Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
 let clearCanvasTimeout; // Temizleme sayacı
+let _prevDetectionKey = ''; // Son frame'in hedef kimlik anahtarı (DOM diff için)
 
 // Function to Draw YOLO Detections overlay using Canvas 2D AND Update Side Panel List
 window.updateDetections = function (detections) {
     // 1. Yeni veri geldi, sayacı durdur!
     clearTimeout(clearCanvasTimeout);
 
-    // 2. Çizim İşlemleri (Orijinal Kod)
+    // 2. Çizim İşlemleri (Canvas — her frame yeniden çizilir, sorun yok)
     let canvas = document.getElementById('detectionCanvas');
     if (!canvas) {
         const cameraFeed = document.querySelector('.camera-feed');
@@ -1642,60 +1643,86 @@ window.updateDetections = function (detections) {
         }
     }
 
-    // 3. Yan Paneli Güncelleme (Orijinal Kod)
+    // 3. Yan Paneli AKILLI Güncelleme (DOM Diff — blinking yok)
+    // Hedef listesi sadece hedef ID'leri değiştiğinde yeniden oluşturulur.
+    // Aynı hedefler görünüyorsa sadece güven skoru metni güncellenir (DOM yıkılmaz).
     const targetListContent = document.querySelector('.target-list-content');
     if (targetListContent) {
-        targetListContent.innerHTML = '';
         const currentCount = (detections && detections.length) ? detections.length : 0;
 
         const badge = document.getElementById('targetCountBadge');
         if (badge) badge.textContent = currentCount;
 
-        if (currentCount === 0) {
-            targetListContent.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
-        } else {
-            detections.forEach(det => {
-                const card = document.createElement('div');
-                let isEnemy = (det.class_name !== 'ALLY_PLANE' && det.class_name !== 'UNKNOWN');
+        // Hedef kimlik anahtarı oluştur (ID + sınıf listesi)
+        const newKey = detections && detections.length > 0
+            ? detections.map(d => (d.id >= 0 ? d.id : 'u') + '_' + d.class_name).join('|')
+            : '';
 
-                let icon = '🎯';
-                if (det.class_name === 'ALLY_PLANE') icon = '🔵';
-                else if (det.class_name === 'UNKNOWN') icon = '❓';
-                else if (det.class_name === 'SAVAS_UCAGI') icon = '✈️';
-                else if (det.class_name === 'HELIKOPTER') icon = '🚁';
-                else if (det.class_name === 'BALISTIK') icon = '🚀';
-                else if (det.class_name === 'BALON') icon = '🎈';
-                else icon = '🛩️';
+        if (newKey !== _prevDetectionKey) {
+            // Hedef listesi YAPISI değişti → DOM'u yeniden oluştur
+            _prevDetectionKey = newKey;
+            targetListContent.innerHTML = '';
 
-                card.className = `target-card ${isEnemy ? 'enemy' : (det.class_name === 'ALLY_PLANE' ? 'friendly' : '')}`;
-                card.onclick = function () { selectTargetWithBackend(det.id || 0); };
+            if (currentCount === 0) {
+                targetListContent.innerHTML = '<div style="padding:10px; color:#666; text-align:center;">Hedef yok.</div>';
+            } else {
+                detections.forEach(det => {
+                    const card = document.createElement('div');
+                    let isEnemy = (det.class_name !== 'ALLY_PLANE' && det.class_name !== 'UNKNOWN');
+                    let isFriend = (det.class_name === 'ALLY_PLANE');
 
-                card.innerHTML = `
-                            <div class="target-card-header">
-                                <div class="target-type">
-                                    <span class="target-icon">${icon}</span>
-                                    <span class="target-name">${det.class_name}</span>
+                    let icon = '🎯';
+                    if (det.class_name === 'ALLY_PLANE') icon = '🔵';
+                    else if (det.class_name === 'UNKNOWN') icon = '❓';
+                    else if (det.class_name === 'SAVAS_UCAGI') icon = '✈️';
+                    else if (det.class_name === 'HELIKOPTER') icon = '🚁';
+                    else if (det.class_name === 'BALISTIK') icon = '🚀';
+                    else if (det.class_name === 'BALON') icon = '🎈';
+                    else icon = '🛩️';
+
+                    card.className = `target-card ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}`;
+                    card.setAttribute('data-det-id', det.id >= 0 ? det.id : 'u');
+                    card.onclick = function () { selectTargetWithBackend(det.id || 0); };
+
+                    card.innerHTML = `
+                                <div class="target-card-header">
+                                    <div class="target-type">
+                                        <span class="target-icon">${icon}</span>
+                                        <span class="target-name">${det.class_name}</span>
+                                    </div>
+                                    <span class="target-badge ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}">${isEnemy ? 'DÜŞMAN' : (isFriend ? 'DOST' : 'BİLİNMİYOR')}</span>
                                 </div>
-                                <span class="target-badge ${isEnemy ? 'enemy' : (isFriend ? 'friendly' : '')}">${isEnemy ? 'DÜŞMAN' : (isFriend ? 'DOST' : 'BİLİNMİYOR')}</span>
-                            </div>
-                            <div class="target-card-details">
-                                <div class="target-detail">
-                                    <span class="detail-label">Güven</span>
-                                    <span class="detail-value">%${(det.confidence * 100).toFixed(0)}</span>
+                                <div class="target-card-details">
+                                    <div class="target-detail">
+                                        <span class="detail-label">Güven</span>
+                                        <span class="detail-value det-conf">%${(det.confidence * 100).toFixed(0)}</span>
+                                    </div>
+                                    <div class="target-detail">
+                                        <span class="detail-label">ID</span>
+                                        <span class="detail-value">#${det.id >= 0 ? det.id : '-'}</span>
+                                    </div>
                                 </div>
-                                <div class="target-detail">
-                                    <span class="detail-label">ID</span>
-                                    <span class="detail-value">#${det.id >= 0 ? det.id : '-'}</span>
-                                </div>
-                            </div>
-                        `;
-                targetListContent.appendChild(card);
+                            `;
+                    targetListContent.appendChild(card);
+                });
+            }
+        } else if (currentCount > 0) {
+            // Aynı hedefler — sadece güven skorlarını güncelle (DOM yıkılmaz, blinking yok)
+            const confElements = targetListContent.querySelectorAll('.det-conf');
+            detections.forEach((det, i) => {
+                if (confElements[i]) {
+                    const newConf = '%' + (det.confidence * 100).toFixed(0);
+                    if (confElements[i].textContent !== newConf) {
+                        confElements[i].textContent = newConf;
+                    }
+                }
             });
         }
     }
 
     // 4. ZAMANLAYICI (TIMEOUT): Eğer 500ms yeni veri gelmezse ekranı zorla temizle!
     clearCanvasTimeout = setTimeout(() => {
+        _prevDetectionKey = ''; // DOM cache'i sıfırla
         let currentCanvas = document.getElementById('detectionCanvas');
         if (currentCanvas) {
             const ctx = currentCanvas.getContext('2d');

@@ -154,33 +154,34 @@ class WebMainWindow(QMainWindow):
         """YOLO tespitlerini controller'a ilet ve JS'e gönder."""
         self.controller.update(detections)
         
-        # Tespitleri JavaScript'e gönder (Canvas overlay için)
-        if detections:
-            detection_data = []
-            for det in detections[:10]:  # Max 10 detection
-                # Normalize BBox (0.0 - 1.0) -> Frontend için çözünürlük bağımsız
-                frame_w, frame_h = det.frame_size
-                if frame_w > 0 and frame_h > 0:
-                    norm_bbox = (
-                        det.bbox[0] / frame_w,
-                        det.bbox[1] / frame_h,
-                        det.bbox[2] / frame_w,
-                        det.bbox[3] / frame_h
-                    )
-                else:
-                    norm_bbox = (0, 0, 0, 0)
+        # Tespitleri JavaScript'e HER FRAME gönder (boş liste dahil).
+        # Böylece JS tarafındaki clearCanvasTimeout her seferinde sıfırlanır
+        # ve timeout kaynaklı blinking tamamen ortadan kalkar.
+        detection_data = []
+        for det in (detections or [])[:10]:  # Max 10 detection
+            # Normalize BBox (0.0 - 1.0) -> Frontend için çözünürlük bağımsız
+            frame_w, frame_h = det.frame_size
+            if frame_w > 0 and frame_h > 0:
+                norm_bbox = (
+                    det.bbox[0] / frame_w,
+                    det.bbox[1] / frame_h,
+                    det.bbox[2] / frame_w,
+                    det.bbox[3] / frame_h
+                )
+            else:
+                norm_bbox = (0, 0, 0, 0)
 
-                detection_data.append({
-                    'id': det.id,
-                    'class_name': det.class_name.value,
-                    'confidence': det.confidence,
-                    'bbox': norm_bbox,
-                    'distance': det.distance or 0
-                })
-            
-            js_data = json.dumps(detection_data)
-            js_code = f"if(window.updateDetections) window.updateDetections({js_data});"
-            self.web_view.page().runJavaScript(js_code)
+            detection_data.append({
+                'id': det.id,
+                'class_name': det.class_name.value,
+                'confidence': det.confidence,
+                'bbox': norm_bbox,
+                'distance': det.distance or 0
+            })
+        
+        js_data = json.dumps(detection_data)
+        js_code = f"if(window.updateDetections) window.updateDetections({js_data});"
+        self.web_view.page().runJavaScript(js_code)
     
     def _send_telemetry_to_js(self):
         """Telemetry verilerini periyodik olarak JavaScript'e gönder"""
