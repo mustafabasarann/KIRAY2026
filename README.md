@@ -63,10 +63,8 @@ KIRAY2026/
 ├── scripts/
 │   ├── setup_environment.py      # Platform-aware kurulum (CUDA/MPS/CPU)
 │   └── test_cameras.py           # Kamera index tarayıcı (0-5)
-├── docs/                         # Şartname, API sözleşmesi, proje dokümanı
+├── docs/architecture/            # C4 mimari dokümanları + ADR'ler
 ├── Makefile                      # macOS/Linux komutları
-├── run.bat / setup.bat           # Windows komutları
-├── requirements.txt
 └── .env / .env.example           # Ortam değişkenleri
 ```
 
@@ -91,9 +89,9 @@ PyTorch, Apple Silicon'da **MPS (Metal)** GPU'yu otomatik kullanır — model y�
 
 ```bat
 cd KIRAY2026
-setup.bat           REM veya: python scripts\setup_environment.py
+python scripts\setup_environment.py
 copy .env.example .env
-run.bat             REM veya: python -m src.app
+python -m src.app
 ```
 
 Kurulum scripti `nvidia-smi` ile NVIDIA GPU arar:
@@ -173,7 +171,7 @@ Sistemde tanımlı hedef sınıfları: `ALLY_PLANE`, `BALON`, `BALISTIK`, `HELIK
 
 ## 6. Seri Haberleşme Protokolü (PC ↔ Arduino)
 
-115200 baud, komutlar `;` ile biter. Detay: `docs/API_CONTRACT.md`.
+115200 baud, komutlar `;` ile biter. Detay: `firmware/README.md`.
 
 **PC → Arduino:**
 
@@ -206,8 +204,8 @@ Kod tabanı her iki platformda da çalışacak şekilde platform-aware'dir:
 | Seri port otomatik bulma | `usbmodem`, `usbserial`, `tty.`, `cu.` desenleri | `COM` portlarında `Arduino`, `CH340`, `CP210`, `FTDI`, `USB Serial` açıklamaları |
 | Seri port açma | `dsrdtr=True` (stabil) | varsayılan ayarlar (`dsrdtr` CH340 klonlarda sorun çıkarır) |
 | PyTorch kurulumu | standart pip (MPS dahili) | GPU varsa cu126 index, yoksa CPU |
-| Çalıştırma | `make run` | `run.bat` |
-| Kurulum | `make setup` | `setup.bat` |
+| Çalıştırma | `make run` | `python -m src.app` |
+| Kurulum | `make setup` | `python scripts\setup_environment.py` |
 
 Her iki platformda da backend açılamazsa varsayılan OpenCV backend'ine otomatik fallback yapılır; seri cihaz bulunamazsa sistem donanımsız (kamera + arayüz) modda çalışmaya devam eder.
 
@@ -227,8 +225,8 @@ Her iki platformda da backend açılamazsa varsayılan OpenCV backend'ine otomat
 
 | İşlem | macOS/Linux | Windows |
 |---|---|---|
-| Çalıştır | `make run` | `run.bat` |
-| Kurulum | `make setup` | `setup.bat` |
+| Çalıştır | `make run` | `python -m src.app` |
+| Kurulum | `make setup` | `python scripts\setup_environment.py` |
 | Test | `make test` | `python -m pytest tests\ -v` |
 | Lint | `make lint` | `python -m ruff check src\ tests\` |
 | Kamera tara | `make check-cameras` | `python scripts\test_cameras.py` |
@@ -241,7 +239,7 @@ Her iki platformda da backend açılamazsa varsayılan OpenCV backend'ine otomat
 - **"UYGUN CİHAZ BULUNAMADI"** → Arduino USB'ye takılı mı? `.env`'de `SERIAL_PORT`'u elle girin (Windows: Aygıt Yöneticisi → Bağlantı Noktaları; macOS: `ls /dev/tty.usb*`). CH340 klon kartlarda Windows'a sürücü kurmanız gerekebilir.
 - **Kamera açılmıyor (macOS)** → 1) Sistem Ayarları → Gizlilik ve Güvenlik → Kamera'dan Terminal/iTerm/IDE'ye izin verin (uygulamayı yeniden başlatın). 2) iPhone Continuity Camera index 0'ı işgal edebilir; `test_cameras.py` ile tarayıp `.env`'de `CAMERA_INDEX` değiştirin.
 - **Kamera açılmıyor (Windows)** → `test_cameras.py` ile doğru index'i bulun; başka bir uygulama kamerayı kullanıyor olabilir.
-- **"Model CPU üzerinde çalışıyor" (yavaş)** → NVIDIA'da `setup.bat`'i yeniden çalıştırın (cu126 torch kurulmalı); `python -c "import torch; print(torch.cuda.is_available())"` ile doğrulayın.
+- **"Model CPU üzerinde çalışıyor" (yavaş)** → NVIDIA'da `python scripts\setup_environment.py`'yi yeniden çalıştırın (cu126 torch kurulmalı); `python -c "import torch; print(torch.cuda.is_available())"` ile doğrulayın.
 - **Arayüzde video yok** → 8767 portu başka uygulama tarafından kullanılıyor olabilir (`config.py → MJPEG_PORT` değiştirin).
 - **Model dosyası bulunamadı** → `models/best.pt` mevcut olmalı; yoksa sistem tespitsiz (sadece video) çalışır.
 
@@ -294,7 +292,9 @@ Projede yapay zeka, gömülü sistemler ve modern web teknolojileri bir araya ge
 
 ## 13. İlgili Dokümanlar
 
-- `docs/API_CONTRACT.md` — modül arayüzleri ve seri protokol sözleşmesi
-- `docs/KIRAY_Proje_Dokumani.md` — detaylı teknik analiz
-- `docs/2026_Çelikkubbe_..._Şartname_TR_v1.3.pdf` — yarışma şartnamesi
-- `firmware/README.md` — gömülü yazılım notları
+- `docs/architecture/01_system_context.md` — sistem bağlamı (C4 Seviye 1)
+- `docs/architecture/02_containers.md` — konteyner mimarisi (C4 Seviye 2)
+- `docs/architecture/03_components.md` — backend bileşen mimarisi (C4 Seviye 3)
+- `docs/architecture/04_data_flow_and_security.md` — veri akışı ve güvenlik mekanizmaları
+- `docs/architecture/adrs/` — mimari karar kayıtları (ADR'ler)
+- `firmware/README.md` — gömülü yazılım notları ve seri protokol

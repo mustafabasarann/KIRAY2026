@@ -25,6 +25,7 @@ models/*.pt
 
 # Generated configs
 config/botsort_generated.yaml
+config/bytetrack_generated.yaml
 
 # Logs
 logs/*.log
@@ -43,3 +44,6 @@ scripts/extract_ktr.py
 
 # TensorRT engine - makineye/GPU'ya ozgu binary, repoya girmemeli
 src/vision/best.engine
+
+Makefile
+*.bat
