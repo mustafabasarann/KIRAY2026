@@ -6,40 +6,26 @@ __pycache__/
 dist/
 build/
 
-# Virtual Environment
+# Virtual Environments
 env/
 venv/
 .venv/
 
-# Environment Variables
+# Environment Variables & Local Secrets
 .env
 
-# IDE
+# IDE & OS
 .vscode/
 .idea/
 .DS_Store
+Thumbs.db
 
-# Models (Git LFS ile yönetilmeli)
-models/*.pt
-!models/.gitkeep
-
-# Generated configs
+# Runtime Generated Configs & Logs
 config/botsort_generated.yaml
-
-# Logs
 logs/*.log
 !logs/.gitkeep
 
-# Environment
-.env
-# Docs
-docs/GELISTIRME_PLANI.md
-
-# Geçici analiz / çıktı dosyaları (git'e gitmemeli)
-otr_full.txt
-teklif_full.txt
-sartname_mesafe.txt
-scripts/extract_ktr.py
-
-# TensorRT engine - makineye/GPU'ya ozgu binary, repoya girmemeli
+# Optional Large Weights / Hardware-Specific Engines
+models/*.pt
+!models/.gitkeep
 src/vision/best.engine
